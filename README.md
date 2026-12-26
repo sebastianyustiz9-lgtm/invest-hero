@@ -7,7 +7,7 @@
 4. Escribe `npm run dev`.
 5. Abre en el navegador la dirección que aparece, normalmente http://localhost:5173
 
-Para detenerlo: Ctrl + C en la terminal. Necesitas Node 22 o más nuevo.
+Para detenerlo: Ctrl + C en la terminal. Necesitas Node 22.13 o más nuevo.
 
 | Orden | Qué hace |
 |---|---|
@@ -15,10 +15,13 @@ Para detenerlo: Ctrl + C en la terminal. Necesitas Node 22 o más nuevo.
 | `npm test` | Comprueba las reglas de saldos, órdenes y permisos |
 | `npm run build` | Crea en `dist/` la versión lista para subir a un servidor web |
 
-## Qué es de demostración
-Todo. No hay servidor, base de datos, correos ni dinero real. Los precios de criptomonedas (Binance) y divisas (Frankfurter) sí son reales; los demás son inventados. `node scripts/guardar-precios.mjs` renueva la copia que se usa sin conexión. Las cuentas viven en tu navegador: si borras sus datos, desaparecen. La contraseña no se guarda ni se comprueba, así que no uses una que ya tengas en otro sitio.
+## Qué es real y qué es de práctica
+- **Reales:** los precios de los mercados. Vienen de Binance y Frankfurter, solo para mirar.
+- **De práctica:** todo el dinero, las compras, el trading, el copy trading, la minería y las inversiones.
+- **Página de demostración:** las cuentas viven en el navegador de cada persona y no son seguras. No uses una contraseña que ya tengas en otro sitio.
+- **Servidor (`server/`):** guarda cuentas y contraseñas protegidas. Usa las mismas reglas, en `src/api/engine.ts`.
 
-Las reglas (saldos, comisiones, permisos) se ejecutan en `src/api/demo.ts`. Ocupa el lugar del servidor, pero está dentro del navegador y **no es seguro**. Antes de tener usuarios de verdad hay que construir el backend descrito en `docs/`.
+`node scripts/guardar-precios.mjs` renueva la copia de precios que se usa sin conexión.
 
 ## Dónde cambiar cada cosa
 | Quiero cambiar | Archivo |
@@ -28,8 +31,6 @@ Las reglas (saldos, comisiones, permisos) se ejecutan en `src/api/demo.ts`. Ocup
 | Objetos, empresas, traders y ranking de ejemplo | `src/api/catalog.ts` |
 | Colores, tamaños y espacios | `src/styles.css` |
 | Imágenes | `public/img/` |
-
-
 
 ## Servidor
 `npm run servidor` (o `INICIAR-SERVIDOR.bat` en Windows) abre la versión con cuentas reales en http://localhost:8080. Ver `docs/SERVIDOR.md`.
