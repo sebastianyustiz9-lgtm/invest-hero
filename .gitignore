@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+secretos.env
+datos-servidor/
+dist-servidor/
+dist-api/
+*.zip
+*.db
+*.log
+# Planes internos: no se publican
+docs/*
+!docs/SERVIDOR.md
+simulacion/

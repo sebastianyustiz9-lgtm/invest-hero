@@ -1,0 +1,3 @@
+import { Icon, type IconName } from '../Icon';
+const M: [string, string, string, IconName][] = [['mundo', 'Videojuego', 'Mundo abierto', 'juego'], ['velkarys', 'VELKARYS', 'Moneda del juego', 'vlk'], ['inversiones', 'Inversiones', 'Productos simulados', 'inversion'], ['mineria', 'Minería', 'Contratos simulados', 'mineria'], ['trading', 'Trading', 'Al alza y a la baja', 'trading'], ['copy', 'Copy Trading', 'Sigue estrategias', 'copy'], ['bolsa', 'Bolsa de Valores', 'Acciones simuladas', 'bolsa'], ['marketplace', 'Tienda', 'Compra y vende', 'tienda']];
+export const Modules = () => <nav id="plataforma" className="modules" aria-label="Módulos de la plataforma">{M.map(([id, n, t, i]) => <a key={id} href={'#' + id}><Icon n={i} /><b>{n}</b><span>{t}</span></a>)}</nav>;
