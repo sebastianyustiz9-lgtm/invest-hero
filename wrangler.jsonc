@@ -1,0 +1,16 @@
+{
+  // Servidor de INVEST-HERO en Cloudflare, plan gratis. Sin claves: se escriben en el panel de Cloudflare.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "invest-hero",
+  "main": "server/nube.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "keep_vars": true,
+  "workers_dev": true,
+  "build": { "command": "npm test && npm run nube:construir" },
+  "assets": { "directory": "./dist-servidor", "binding": "ASSETS", "run_worker_first": ["/v1/*"] },
+  "durable_objects": { "bindings": [{ "name": "SERVIDOR", "class_name": "Servidor" }] },
+  // No cambies ni borres esto: aquí viven las cuentas.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Servidor"] }],
+  "observability": { "enabled": true }
+}

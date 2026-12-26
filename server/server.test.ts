@@ -7,8 +7,8 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { LIVE } from '../src/api/live';
 import type { Account, AdminView, BrokerView } from '../src/api/types';
 import { createApp } from './app';
-import { openDb, type DbApi } from './db';
-const dir = mkdtempSync(join(tmpdir(), 'ih-')), real = fetch; let db: DbApi, app: ReturnType<typeof createApp>, url = '', fake: Server, sent: { headers: Record<string, unknown>; body: string }[] = [], btc = 50000;
+import { openDb, type NodeDb } from './db';
+const dir = mkdtempSync(join(tmpdir(), 'ih-')), real = fetch; let db: NodeDb, app: ReturnType<typeof createApp>, url = '', fake: Server, sent: { headers: Record<string, unknown>; body: string }[] = [], btc = 50000;
 const listen = (s: Server) => new Promise<number>(ok => s.listen(0, '127.0.0.1', () => ok((s.address() as AddressInfo).port)));
 beforeAll(async () => {
   vi.stubGlobal('fetch', (u: string, o?: RequestInit) => String(u).startsWith('http://127.0.0.1') ? real(u, o) : Promise.resolve({ ok: true, json: async () => String(u).includes('ticker') ? LIVE.filter(a => a.pair).map(a => ({ symbol: a.pair, lastPrice: String(a.symbol === 'BTC' ? btc : 100), openPrice: '99' })) : [] }));

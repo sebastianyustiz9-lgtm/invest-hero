@@ -10,6 +10,9 @@
     "test": "vitest run",
     "servidor:construir": "vite build --mode servidor --outDir dist-servidor && vite build --ssr server/index.ts --outDir dist-api --mode servidor",
     "servidor": "npm run servidor:construir && node dist-api/index.js",
+    "nube:construir": "vite build --mode servidor --outDir dist-servidor && node server/cabeceras.mjs",
+    "nube:probar": "npx --yes wrangler@4.177.0 dev --var SOLO_LOCAL:si",
+    "nube:publicar": "npx --yes wrangler@4.177.0 deploy",
     "admin": "node dist-api/index.js admin"
   },
   "dependencies": {

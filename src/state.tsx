@@ -19,7 +19,7 @@ export function AppState({ children }: { children: ReactNode }) {
   useEffect(() => { api.me().then(setAcc).catch(() => say('No hay conexión con el servidor.', true)).finally(() => setLoading(false)); }, [say]);
   const open = (acc?.positions.length || 0) + (acc?.pending.length || 0) + (acc?.alerts.filter(x => !x.hit).length || 0) + (acc?.follows.length || 0), real = !!acc && [...acc.positions, ...acc.pending, ...acc.alerts].some(p => asset(p.symbol)?.live);
   useEffect(() => real ? watchLive(() => {}) : undefined, [real]);
-  useEffect(() => { if (!open) return; const t = setInterval(() => { if (!lock.current) api.me().then(a => { if (!lock.current) setAcc(a); }).catch(() => {}); }, 4000); return () => clearInterval(t); }, [open]);
+  useEffect(() => { if (!open) return; const t = setInterval(() => { if (!lock.current && !document.hidden) api.me().then(a => { if (!lock.current) setAcc(a); }).catch(() => {}); }, api.demo ? 4000 : 10000); return () => clearInterval(t); }, [open]);
   const hits = acc?.alerts.filter(x => x.hit) || [], seen = useRef<{ id?: string; n: number }>({ n: 0 });
   useEffect(() => { if (acc && seen.current.id === acc.user.id && hits.length > seen.current.n) say(`Alerta: ${hits[0].symbol} llegó a tu precio`); seen.current = { id: acc?.user.id, n: hits.length }; }, [acc, hits.length, say]);
   const v = useMemo(() => ({ acc, loading, busy, run, toast }), [acc, loading, busy, run, toast]); return <C.Provider value={v}>{children}</C.Provider>;

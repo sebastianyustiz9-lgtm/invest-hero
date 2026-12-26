@@ -5,6 +5,8 @@ secretos.env
 datos-servidor/
 dist-servidor/
 dist-api/
+.wrangler/
+.dev.vars
 *.zip
 *.db
 *.log

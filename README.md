@@ -36,4 +36,4 @@ Para detenerlo: Ctrl + C en la terminal. Necesitas Node 22.13 o más nuevo.
 `npm run servidor` (o `INICIAR-SERVIDOR.bat` en Windows) abre la versión con cuentas reales en http://localhost:8080. Ver `docs/SERVIDOR.md`.
 
 ## Página en internet
-`.github/workflows/publicar.yml` prueba y publica la demostración en GitHub Pages con cada cambio en `main`. El servidor (`server/`) no funciona en GitHub Pages.
+`.github/workflows/publicar.yml` prueba y publica la demostración en GitHub Pages con cada cambio en `main`. El servidor (`server/`) no funciona en GitHub Pages: se publica gratis en Cloudflare con `wrangler.jsonc`, ver `docs/SERVIDOR.md`.

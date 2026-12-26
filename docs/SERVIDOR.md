@@ -27,7 +27,9 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 | Adivinar contraseñas | Máximo 10 intentos cada 15 minutos |
 
 ## Archivos
-- `server/`: servidor, base de datos, contraseñas y Alpaca.
+- `server/core.ts` y `server/base.ts`: API y base de datos, iguales en todos los servidores.
+- `server/app.ts`, `db.ts`, `index.ts`: para Node. `server/nube.ts`: para Cloudflare.
+- `server/auth.ts` y `alpaca.ts`: contraseñas y bróker de práctica.
 - `src/api/engine.ts`: reglas compartidas por el servidor y la demostración.
 - `datos-servidor/invest-hero.db`: cuentas y registros. **Cópialo para respaldar. No lo compartas.**
 
@@ -36,7 +38,19 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 - **Mercado entre jugadores:** el objeto y los VELKARYS cambian de dueño en la misma operación; comisión del 5%.
 - **Ranking:** los 5 jugadores con más VELKARYS.
 
-## Ponerlo en internet con Render
+## Ponerlo en internet gratis con Cloudflare (recomendado)
+La configuración está en `wrangler.jsonc`. Es el mismo servidor, con su propia base de datos.
+1. Crea una cuenta gratis en dash.cloudflare.com. No elijas ningún plan de pago.
+2. Workers & Pages, Create application, GitHub. Da acceso solo al repositorio `invest-hero` y elígelo.
+3. No cambies nada y toca Save and Deploy. La dirección termina en `.workers.dev`.
+4. **Crea primero tu cuenta** en la página nueva. Después, en Settings, Variables and Secrets, agrega `ADMIN_EMAIL` con tu correo: serás administrador. En ese orden, porque aún no se confirma el correo.
+5. Alpaca: en el mismo lugar agrega `ALPACA_KEY_ID` y `ALPACA_SECRET_KEY` como Secret.
+
+Límites del plan gratis, leídos el 26-12-2026: 100.000 peticiones y 100.000 filas escritas al día, 5 GB de datos. Si se pasan, falla hasta el día siguiente (00:00 UTC). Con gente conectada las operaciones se revisan cada 10 segundos; sin nadie, cada minuto.
+
+Para probarlo en tu computador: `npm run nube:probar`. **No borres el Worker ni la sección `migrations`: ahí viven las cuentas.** La copia diaria en `respaldos/` es solo de la versión Node.
+
+## Otra opción: Render (de pago)
 `render.yaml` trae la configuración. Precio leído en render.com el 26-12-2026: US$ 7 al mes por el servidor más US$ 0,25 por 1 GB de disco. El plan gratis no sirve: borra las cuentas en cada reinicio.
 1. Entra a render.com con tu cuenta de GitHub y da acceso solo al repositorio `invest-hero`.
 2. New, Blueprint, elige `invest-hero` y confirma.
@@ -44,7 +58,7 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 4. Alpaca: en Environment agrega `ALPACA_KEY_ID` y `ALPACA_SECRET_KEY` de la cuenta de práctica.
 5. Comprobar tras publicar: que `X-Forwarded-For` entregue la dirección de cada visitante. Si no, todos comparten el límite de intentos.
 
-Hay un respaldo diario en `respaldos/`, dentro de la carpeta de datos; se guardan 7. Protege de errores, no de perder el disco.
+En Node hay un respaldo diario en `respaldos/`, dentro de la carpeta de datos; se guardan 7. Protege de errores, no de perder el disco.
 
 ## Falta antes de abrirlo a mucha gente
 PostgreSQL si crece, correo para confirmar cuentas y recuperar contraseñas, verificación en dos pasos, respaldos fuera del servidor y una revisión de seguridad independiente.
