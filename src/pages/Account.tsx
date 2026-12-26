@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { SHOWN, HEROES, item, ITEMS } from '../api/catalog';
-import { copyValue, positionResult } from '../api/demo';
+import { copyValue, followValue, positionResult, today } from '../api/demo';
 import { price } from '../api/prices';
 import type { Account } from '../api/types';
 import { Bar, Card, Demo, Empty, Field, Head, ItemArt, Movements, Vlk } from '../components/ui';
@@ -9,12 +9,12 @@ import { Icon, type IconName } from '../components/Icon';
 import { pct, tone, usd, usdt, when } from '../format';
 import { useAccount, useApp, useNow } from '../state';
 export function totals(a: Account, now: number) {
-  const stocks = Object.entries(a.holdings).reduce((s, [k, h]) => s + Math.round(price(k, now) * h.qty * 100), 0), cost = Object.values(a.holdings).reduce((s, h) => s + h.cost, 0), pos = a.positions.reduce((s, p) => s + p.amount + positionResult(p, price(p.symbol, now)), 0), copies = a.copies.reduce((s, c) => s + copyValue(c), 0);
-  const held = a.pending.reduce((s, p) => s + p.amount, 0); return { stocks, cost, pos, copies, all: a.sim + stocks + pos + copies + held };
+  const stocks = Object.entries(a.holdings).reduce((s, [k, h]) => s + Math.round(price(k, now) * h.qty * 100), 0), cost = Object.values(a.holdings).reduce((s, h) => s + h.cost, 0), pos = a.positions.filter(p => !p.copy).reduce((s, p) => s + p.amount + positionResult(p, price(p.symbol, now)), 0), copies = a.copies.reduce((s, c) => s + copyValue(c), 0) + a.follows.reduce((s, f) => s + followValue(a, f), 0);
+  const held = a.pending.reduce((s, p) => s + p.amount + (p.fee || 0), 0); return { stocks, cost, pos, copies, all: a.sim + stocks + pos + copies + held };
 }
 /** Avisos calculados con el estado actual de la cuenta. */
 function notices(a: Account) {
-  const d = new Date(), out: [string, string][] = []; if (a.rewardDay !== `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`) out.push(['Tienes una recompensa diaria sin reclamar', 'velkarys']);
+  const out: [string, string][] = []; if (a.rewardDay !== today()) out.push(['Tienes una recompensa diaria sin reclamar', 'velkarys']);
   const m = a.missions.filter(m => m.done >= m.goal && !m.claimed).length; if (m) out.push([m === 1 ? 'Una misión lista para cobrar' : `${m} misiones listas para cobrar`, 'velkarys']);
   const w = a.transfers.filter(t => t.state === 'pendiente').length; if (w) out.push([`Retiros de prueba en revisión: ${w}`, 'finanzas']); if (a.closedModules.length) out.push([`Módulos cerrados por administración: ${a.closedModules.length}`, 'estado']);
   return out;
@@ -30,7 +30,7 @@ export function Panel() {
       <Card title="Misiones">{a.missions.map(m => <div className="mission" key={m.id}><span>{m.text}<small>{m.done} de {m.goal}</small></span><button className="btn small" disabled={busy || m.claimed || m.done < m.goal} onClick={() => run(() => api.claimMission(m.id), 'Recompensa recibida')}>{m.claimed ? 'Listo' : <Vlk n={m.prize} sign />}</button></div>)}</Card>
       <Card title="Inventario" side={<a href="#juego">Abrir</a>} className="span2"><div className="mini">{own.slice(0, 6).map(k => <ItemArt key={k} i={item(k)!} />)}</div></Card>
       <Card title="Actividad"><Activity a={a} n={3} /></Card>
-      <Card title="Módulos" className="span3 modcard"><div className="mods">{([['marketplace', 'Marketplace', `${ITEMS.length} objetos en la tienda`, 'tienda'], ['inversiones', 'Inversiones', `${a.investments.filter(i => !i.closed).length} activas`, 'inversion'], ['mineria', 'Minería', `${a.mining.filter(m => m.day < m.days).length} contratos activos`, 'mineria'], ['bolsa', 'Bolsa', `${SHOWN.filter(x => x.market === 'bolsa').length} acciones y ETF`, 'bolsa'], ['trading', 'Trading', `${a.positions.length} ${a.positions.length === 1 ? 'operación abierta' : 'operaciones abiertas'}`, 'trading'], ['copy', 'Copy trading', `Sigues a ${a.copies.length}`, 'copy']] as [string, string, string, IconName][]).map(([k, n, x, i]) => <a key={k} href={'#' + k}><Icon n={i} /><b>{n}</b><small>{off(k === 'marketplace' ? 'tienda' : k) ? 'Cerrado' : x}</small></a>)}</div></Card></div></>;
+      <Card title="Módulos" className="span3 modcard"><div className="mods">{([['marketplace', 'Marketplace', `${ITEMS.length} objetos en la tienda`, 'tienda'], ['inversiones', 'Inversiones', `${a.investments.filter(i => !i.closed).length} activas`, 'inversion'], ['mineria', 'Minería', `${a.mining.filter(m => m.day < m.days).length} contratos activos`, 'mineria'], ['bolsa', 'Bolsa', `${SHOWN.filter(x => x.market === 'bolsa').length} acciones y ETF`, 'bolsa'], ['trading', 'Trading', `${a.positions.length} ${a.positions.length === 1 ? 'operación abierta' : 'operaciones abiertas'}`, 'trading'], ['copy', 'Copy trading', `Sigues a ${a.copies.length + a.follows.length}`, 'copy']] as [string, string, string, IconName][]).map(([k, n, x, i]) => <a key={k} href={'#' + k}><Icon n={i} /><b>{n}</b><small>{off(k === 'marketplace' ? 'tienda' : k) ? 'Cerrado' : x}</small></a>)}</div></Card></div></>;
 }
 const Activity = ({ a, n }: { a: Account; n: number }) => <ul className="moves">{a.activity.slice(0, n).map((x, i) => <li key={i}><span>{x.text}<small>{when(x.at)}</small></span></li>)}</ul>;
 export function Profile() {

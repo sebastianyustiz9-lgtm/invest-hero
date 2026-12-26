@@ -1,16 +1,18 @@
 // REGLAS DE LA PLATAFORMA. Las usan el servidor real (server/) y la demostración del navegador (demo.ts).
 // Aquí se validan todas las operaciones. Quien llama decide dónde se guardan los datos.
-import { asset, classOf, feeOf, HEROES, item, RULES, TRADERS } from './catalog';
+import { asset, classOf, feeOf, HEROES, RANKING, item, RULES, TRADERS } from './catalog';
 import { ACC, balances, checkLegs, net, settleLegs, type Asset3, type Leg, type Module } from './ledger';
 import { miningDay, PLANS, productMonth, PRODUCTS, U } from './plans';
 import { ensureFresh, fresh as recent } from './live';
 import { price, traderIndex } from './prices';
-import { ApiError, type Account, type AdminView, type Api, type Audit, type Movement, type Slot, type Trigger } from './types';
+import { ApiError, type Account, type AdminView, type Api, type Audit, type Follow, type Movement, type Slot, type TraderCard, type Trigger } from './types';
 export const START_SIM = 1_000_000;                       // US$ 10.000 de práctica, en centavos
+const ONLY = 'Esta función necesita el servidor.';
 const need = (ok: unknown, m: string) => { if (!ok) throw new ApiError(m); };
 const id = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => (b % 36).toString(36)).join('');
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
-const today = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+/** Día en hora universal: igual en el servidor y en todos los países. */
+export const today = () => new Date().toISOString().slice(0, 10);
 const int = (n: number, min: number, max: number, m: string) => need(Number.isInteger(n) && n >= min && n <= max, m);
 /** Módulos que un administrador puede cerrar. */
 export const MODULES: [Module, string][] = [['tienda', 'Marketplace'], ['recompensas', 'Recompensas'], ['bolsa', 'Bolsa'], ['trading', 'Trading'], ['copy', 'Copy trading'], ['mineria', 'Minería'], ['inversiones', 'Inversiones'], ['billetera', 'Depósitos y retiros de prueba']];
@@ -19,8 +21,8 @@ export interface Store { load(): Db; save(d: Db): void }
 /** Cuentas creadas antes del libro de doble partida: se conservan y se les abre el libro. */
 export function upgrade(d: Partial<Db>): Db {
   const accounts = (d.accounts || []).map(a => {
-    if (a.v === 2) return { ...a, pending: a.pending || [], alerts: a.alerts || [] }; const old = a as unknown as Record<string, unknown>;
-    const b = { ...a, v: 2, role: 'jugador', blocked: false, usdt: 0, transfers: [], mining: [], investments: [], pending: [], alerts: [], closedModules: [], movements: (old.movements as Movement[]).map(m => ({ ...m, module: 'sistema', state: 'completada', legs: [m.amount >= 0 ? { from: ACC.anterior, to: ACC.libre, amount: m.amount } : { from: ACC.libre, to: ACC.anterior, amount: -m.amount }] })) } as Account;
+    if (a.v === 2) return { ...a, pending: a.pending || [], alerts: a.alerts || [], follows: a.follows || [] }; const old = a as unknown as Record<string, unknown>;
+    const b = { ...a, v: 2, role: 'jugador', blocked: false, usdt: 0, transfers: [], mining: [], investments: [], pending: [], alerts: [], follows: [], closedModules: [], movements: (old.movements as Movement[]).map(m => ({ ...m, module: 'sistema', state: 'completada', legs: [m.amount >= 0 ? { from: ACC.anterior, to: ACC.libre, amount: m.amount } : { from: ACC.libre, to: ACC.anterior, amount: -m.amount }] })) } as Account;
     const c = committed(b).SIM; if (c) post(b, 'SIM', 'sistema', 'Apertura del libro: fondos ya comprometidos', [{ from: ACC.anterior, to: ACC.comprometido, amount: c }]); return b;
   });
   return { accounts, current: d.current ?? null, closed: d.closed || [], audit: d.audit || [] };
@@ -29,8 +31,8 @@ export function newAccount(name: string, email: string, demo = true): Account {
   const now = Date.now(), a: Account = {
     user: { id: id(), name, email, hero: 0, bio: '', createdAt: now }, v: 2, role: 'jugador', blocked: false, vlk: 0, sim: 0, usdt: 0, transfers: [], mining: [], investments: [], closedModules: [], hero: { level: 6, xp: 340, next: 700, energy: 82 },
     items: { 'espada-guardia': 1, 'peto-acero': 1, 'hacha-roble': 1, 'pico-hierro': 1 }, equip: { arma: 'espada-guardia', armadura: 'peto-acero' }, resources: { hierro: 86, madera: 124, cristal: 7, pescado: 19, pociones: 3 },
-    movements: [], holdings: {}, orders: [], watch: ['BTC', 'XAU/USD', 'AAPL', 'SPY'], positions: [], pending: [], alerts: [], closed: [], copies: [], copyLog: [], activity: [], rewardDay: '',
-    listings: [['arco-elfo', 'Selene', 465], ['escudo-real', 'Tarek', 590], ['cana-plata', 'Ondina', 310], ['capa-carmesi', 'Milo', 380]].map(([itemId, seller, p]) => ({ id: id(), itemId: itemId as string, seller: seller as string, price: p as number, mine: false })),
+    movements: [], holdings: {}, orders: [], watch: ['BTC', 'XAU/USD', 'AAPL', 'SPY'], positions: [], pending: [], alerts: [], closed: [], copies: [], follows: [], copyLog: [], activity: [], rewardDay: '',
+    listings: !demo ? [] : [['arco-elfo', 'Selene', 465], ['escudo-real', 'Tarek', 590], ['cana-plata', 'Ondina', 310], ['capa-carmesi', 'Milo', 380]].map(([itemId, seller, p]) => ({ id: id(), itemId: itemId as string, seller: seller as string, price: p as number, mine: false })),
     missions: [{ id: 'compra', text: 'Consigue un objeto en el marketplace', done: 0, goal: 1, prize: 60, claimed: false }, { id: 'bolsa', text: 'Haz 2 órdenes en la bolsa de práctica', done: 0, goal: 2, prize: 80, claimed: false }, { id: 'equipo', text: 'Cambia una pieza de tu equipo', done: 0, goal: 1, prize: 40, claimed: false }]
   };
   post(a, 'VLK', 'sistema', 'Saldo inicial de prueba', [{ from: ACC.recompensas, to: ACC.libre, amount: 1500 }]); post(a, 'SIM', 'sistema', 'Fondos de práctica iniciales', [{ from: ACC.entrada, to: ACC.libre, amount: START_SIM }]); log(a, demo ? 'Creaste tu cuenta de demostración' : 'Creaste tu cuenta'); return a;
@@ -42,7 +44,7 @@ function post(a: Account, wallet: Asset3, module: Module, text: string, legs: Le
 }
 const pay = (to: string, amount: number): Leg => ({ from: ACC.libre, to, amount }), get = (from: string, amount: number): Leg => ({ from, to: ACC.libre, amount });
 /** Lo que debería estar comprometido según las posiciones abiertas. */
-const committed = (a: Account) => ({ VLK: 0, SIM: Object.values(a.holdings).reduce((t, h) => t + h.cost, 0) + a.positions.reduce((t, p) => t + p.amount, 0) + a.pending.reduce((t, p) => t + p.amount + (p.fee || 0), 0) + a.copies.reduce((t, c) => t + c.amount, 0), USDT: a.investments.reduce((t, i) => t + (i.closed ? 0 : i.amount), 0) });
+const committed = (a: Account) => ({ VLK: 0, SIM: Object.values(a.holdings).reduce((t, h) => t + h.cost, 0) + a.positions.reduce((t, p) => t + p.amount, 0) + a.pending.reduce((t, p) => t + p.amount + (p.fee || 0), 0) + a.copies.reduce((t, c) => t + c.amount, 0) + a.follows.reduce((t, f) => t + f.cash, 0), USDT: a.investments.reduce((t, i) => t + (i.closed ? 0 : i.amount), 0) });
 /** Conciliación: compara el libro con los saldos y las posiciones. Vacío = todo cuadra. */
 export function reconcile(a: Account) {
   const b = balances(a.movements), c = committed(a), out: string[] = [], held = a.transfers.reduce((t, x) => t + (x.side === 'retiro' && x.state === 'pendiente' ? x.amount : 0), 0);
@@ -55,17 +57,64 @@ const mission = (a: Account, k: string) => { const m = a.missions.find(m => m.id
 export const positionResult = (p: { side: 'alza' | 'baja'; amount: number; entry: number; lev?: number }, now: number) => Math.max(-p.amount, Math.round(p.amount * (p.lev || 1) * (now / p.entry - 1) * (p.side === 'alza' ? 1 : -1)));
 /** Con apalancamiento, la operación se cierra sola al perder este % de lo puesto. */
 export const LIQ = 80;
-function close(a: Account, pid: string, why: string) { const i = a.positions.findIndex(p => p.id === pid); need(i >= 0, 'Esa operación ya está cerrada.'); const [p] = a.positions.splice(i, 1), exit = price(p.symbol), result = positionResult(p, exit); post(a, 'SIM', 'trading', `Cierre ${p.symbol} (simulado)`, settleLegs(p.amount, result), p.id); a.closed.unshift({ ...p, exit, result, why, closedAt: Date.now() }); log(a, `Cerraste ${p.symbol} en trading simulado`); }
+function close(a: Account, pid: string, why: string) { const i = a.positions.findIndex(p => p.id === pid); need(i >= 0, 'Esa operación ya está cerrada.'); const [p] = a.positions.splice(i, 1), exit = price(p.symbol), result = positionResult(p, exit), f = p.copy && a.follows.find(f => f.trader === p.copy!.trader);
+  if (f) { f.cash += p.amount + result; if (result) post(a, 'SIM', 'copy', `Resultado copiado de ${f.name}: ${p.symbol} (simulado)`, [result > 0 ? { from: ACC.mercado, to: ACC.comprometido, amount: result } : { from: ACC.comprometido, to: ACC.mercado, amount: -result }], p.id); } else post(a, 'SIM', 'trading', `Cierre ${p.symbol} (simulado)`, settleLegs(p.amount, result), p.id); a.closed.unshift({ ...p, exit, result, why, closedAt: Date.now() }); log(a, `Cerraste ${p.symbol} en trading simulado`); }
 const reached = (o: { side: 'alza' | 'baja'; limit: number; trigger?: Trigger }, p: number) => (o.side === 'alza') === (o.trigger === 'stop') ? p >= o.limit : p <= o.limit;
 /** Revisa órdenes en espera, límites, margen y alertas. El servidor lo hace siempre; la demo, solo con el sitio abierto. */
 function settle(a: Account) {
-  let n = 0; for (const o of [...a.pending]) { const p = price(o.symbol); if (!recent(o.symbol, 2) || !reached(o, p)) continue; a.pending = a.pending.filter(x => x.id !== o.id); if (o.fee) post(a, 'SIM', 'trading', `Comisión simulada: ${o.symbol}`, [{ from: ACC.comprometido, to: ACC.comisiones, amount: o.fee }], o.id); a.positions.unshift({ id: o.id, at: Date.now(), symbol: o.symbol, side: o.side, amount: o.amount, entry: p, stop: o.stop, take: o.take, lev: o.lev, trail: o.trail, fee: o.fee }); log(a, `Se ejecutó tu orden de ${o.symbol} a la ${o.side} (simulada)`); n++; }
+  let n = 0; for (const o of [...a.pending]) { const p = price(o.symbol); if (!recent(o.symbol, 2) || !reached(o, p)) continue; a.pending = a.pending.filter(x => x.id !== o.id); if (o.fee) post(a, 'SIM', 'trading', `Comisión simulada: ${o.symbol}`, [{ from: ACC.comprometido, to: ACC.comisiones, amount: o.fee }], o.id); a.positions.unshift({ id: o.id, at: Date.now(), symbol: o.symbol, side: o.side, amount: o.amount, entry: p, stop: o.stop, take: o.take, lev: o.lev, trail: o.trail, fee: o.fee, part: partOf(a, o.amount) }); log(a, `Se ejecutó tu orden de ${o.symbol} a la ${o.side} (simulada)`); n++; }
   for (const p of [...a.positions]) {
     if (!recent(p.symbol, 2)) continue; const r = positionResult(p, price(p.symbol)) / p.amount * 100; if (p.trail && r > (p.best || 0)) { p.best = r; n++; }
     const why = (p.lev || 1) > 1 && r <= -LIQ ? 'Margen agotado' : p.stop && r <= -p.stop ? 'Límite de pérdida' : p.take && r >= p.take ? 'Objetivo alcanzado' : p.trail && r <= (p.best || 0) - p.trail ? 'Stop móvil' : ''; if (why) { close(a, p.id, why); n++; }
   }
   for (const x of a.alerts) if (!x.hit && recent(x.symbol, 2) && (x.above ? price(x.symbol) >= x.price : price(x.symbol) <= x.price)) { x.hit = Date.now(); log(a, `Alerta: ${x.symbol} llegó a tu precio`); n++; } return n;
 }
+/** Capital de práctica a costo: disponible más comprometido. */
+const capital = (a: Account) => a.sim + committed(a).SIM;
+/** Parte del capital que usa una operación. Se llama cuando el dinero ya salió y la operación aún no figura: por eso se suma. */
+const partOf = (a: Account, amount: number) => Math.min(1, amount / Math.max(1, capital(a) + amount));
+
+// --- Copy trading entre usuarios reales. Lo usa el servidor: cada cuenta se guarda por separado. ---
+/** Lo que vale hoy una copia: efectivo reservado más operaciones abiertas. */
+export const followValue = (a: Account, f: Follow) => f.cash + a.positions.filter(p => p.copy?.trader === f.trader).reduce((t, p) => t + p.amount + positionResult(p, price(p.symbol)), 0);
+export function setTrader(a: Account, on: boolean, bio: string) { bio = bio.trim(); need(bio.length <= 160, 'La descripción admite 160 caracteres.'); if (on) a.trader = { bio, since: a.trader?.since ?? Date.now() }; else delete a.trader; log(a, on ? 'Permites que otros copien tus operaciones' : 'Ya no permites que te copien'); }
+export function follow(a: Account, t: Account | undefined, amount: number, stop?: number) {
+  need(t?.trader && !t.blocked, 'Ese usuario no permite copias.'); need(t!.user.id !== a.user.id, 'No puedes copiarte a ti mismo.'); need(!a.follows.some(f => f.trader === t!.user.id), 'Ya copias a este usuario.'); need(a.follows.length < 10, 'Máximo 10 personas a la vez.'); int(amount, 1000, 1e9, 'El mínimo es US$ 10 de práctica.'); need(stop === undefined || (stop >= 5 && stop <= 95), 'El límite de pérdida va de 5 a 95%.');
+  post(a, 'SIM', 'copy', `Copiar a ${t!.user.name} (simulado)`, [pay(ACC.comprometido, amount)], t!.user.id); a.follows.push({ trader: t!.user.id, name: t!.user.name, amount, cash: amount, since: Date.now(), stop, done: t!.positions.map(p => p.id) }); a.copyLog.unshift({ at: Date.now(), text: `Empezaste a copiar a ${t!.user.name}` }); log(a, `Copias a ${t!.user.name} (simulado)`);
+}
+/** Cierra lo copiado al precio actual y devuelve el dinero. Exige precios recientes. */
+export function unfollow(a: Account, trader: string, why = 'Dejaste de copiar') {
+  const f = a.follows.find(f => f.trader === trader); need(f, 'No copias a este usuario.'); const open = a.positions.filter(p => p.copy?.trader === trader); need(open.every(p => recent(p.symbol, 2)), 'No hay un precio reciente para cerrar todo. Inténtalo en un momento.'); for (const p of open) close(a, p.id, why);
+  a.follows = a.follows.filter(x => x !== f); post(a, 'SIM', 'copy', `Fin de copia: ${f!.name} (simulado)`, [{ from: ACC.comprometido, to: ACC.libre, amount: f!.cash }], trader); a.copyLog.unshift({ at: Date.now(), text: `${why}: ${f!.name}`, result: f!.cash - f!.amount }); log(a, `${why}: ${f!.name} (simulado)`);
+}
+/** Pone al día lo copiado: abre lo que el trader abrió después de empezar y cierra lo que ya cerró. Repetirlo no cambia nada. */
+export function mirror(a: Account, get: (id: string) => Account | undefined, off = false) {
+  let n = 0; for (const f of [...a.follows]) {
+    const t = get(f.trader), mine = () => a.positions.filter(p => p.copy?.trader === f.trader), ready = mine().every(p => recent(p.symbol, 2));
+    if (!t?.trader || t.blocked) { if (ready) { unfollow(a, f.trader, 'El usuario ya no permite copias'); n++; } continue; }
+    for (const p of mine()) if (!t.positions.some(x => x.id === p.copy!.master) && recent(p.symbol, 2)) { close(a, p.id, `La cerró ${f.name}`); n++; }
+    if (f.stop && ready && followValue(a, f) <= f.amount * (1 - f.stop / 100)) { unfollow(a, f.trader, 'Límite de pérdida de la copia'); n++; continue; }
+    for (const p of t.positions) {
+      if (f.done.includes(p.id) || p.copy || off || !recent(p.symbol, 2)) continue; f.done.push(p.id); n++; const x = asset(p.symbol)!, lev = p.lev || 1; let amount = Math.floor((f.cash + mine().reduce((s, q) => s + q.amount, 0)) * (p.part ?? 0)), fee = feeOf(x, amount * lev); if (amount + fee > f.cash) { amount = Math.floor(f.cash / (1 + lev * RULES[classOf(x)].fee)) - 1; fee = feeOf(x, amount * lev); }
+      if (amount < 100 || a.positions.length >= 100) { a.copyLog.unshift({ at: Date.now(), text: `No se copió ${p.symbol} de ${f.name}: monto muy pequeño o sin espacio` }); continue; }
+      f.cash -= amount + fee; if (fee) post(a, 'SIM', 'copy', `Comisión simulada: ${p.symbol}`, [{ from: ACC.comprometido, to: ACC.comisiones, amount: fee }], p.id); a.positions.unshift({ id: id(), at: Date.now(), symbol: p.symbol, side: p.side, amount, entry: price(p.symbol), lev, fee, copy: { trader: f.trader, master: p.id } }); a.copyLog.unshift({ at: Date.now(), text: `Copiaste ${p.symbol} a la ${p.side} de ${f.name}` });
+    }
+    const keep = f.done.filter(x => t.positions.some(p => p.id === x)); if (keep.length !== f.done.length) { f.done = keep; n++; }
+  }
+  a.copyLog.length = Math.min(a.copyLog.length, 100); return n;
+}
+/** Resultados reales de un usuario, solo con sus propias operaciones cerradas. */
+export function traderCard(a: Account, followers: number): TraderCard {
+  const own = a.closed.filter(p => !p.copy).reverse(); let sum = 0, top = START_SIM, dd = 0; const curve = [1, ...own.map(p => { sum += p.result - (p.fee || 0); const v = START_SIM + sum; top = Math.max(top, v); dd = Math.min(dd, v / top - 1); return v / START_SIM; })];
+  return { id: a.user.id, name: a.user.name, hero: a.user.hero, bio: a.trader?.bio || '', since: a.trader?.since || a.user.createdAt, trades: own.length, wins: own.filter(p => p.result > 0).length, total: sum / START_SIM, drawdown: dd, open: a.positions.filter(p => !p.copy).length, followers, curve: curve.length > 1 ? curve.slice(-120) : [1, 1] };
+}
+/** Compra entre dos jugadores: el objeto y los VLK cambian de dueño en la misma operación. */
+export function trade(buyer: Account, seller: Account, offer: string) {
+  const k = seller.listings.findIndex(l => l.id === offer), l = seller.listings[k]; need(l && buyer !== seller && !seller.blocked, 'Esa oferta ya no está disponible.'); const fee = Math.ceil(l.price * .05), n = item(l.itemId)!.name;
+  post(buyer, 'VLK', 'tienda', `Compra a ${seller.user.name}: ${n}`, [pay(ACC.jugadores, l.price - fee), pay(ACC.comisiones, fee)], l.id); post(seller, 'VLK', 'tienda', `Venta a ${buyer.user.name}: ${n}`, [get(ACC.jugadores, l.price - fee)], l.id); seller.listings.splice(k, 1); buyer.items[l.itemId] = (buyer.items[l.itemId] || 0) + 1; mission(buyer, 'compra'); log(buyer, `Compraste ${n} a ${seller.user.name}`); log(seller, `Vendiste ${n} a ${buyer.user.name}`);
+}
+/** Mismas revisiones que cualquier operación: cuenta activa y módulo abierto. */
+export function allow(d: Db, a: Account, module?: Module) { need(!a.blocked, 'Tu cuenta está bloqueada. Contacta a soporte.'); need(!module || !d.closed.includes(module), 'Este módulo está cerrado por administración.'); }
 const view = (d: Db, a: Account) => ({ ...structuredClone(a), closedModules: [...d.closed] });
 export const okMail = (m: string) => m.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m), okName = (n: string) => /^[\p{L}\p{N}_ ]{3,20}$/u.test(n);
 
@@ -112,13 +161,14 @@ return {
       need(limit > 0 && limit < 1e9, 'Escribe un precio válido.'); need(!reached({ side, limit, trigger }, now), (side === 'alza') === (trigger === 'stop') ? 'Para esta orden, el precio debe ser mayor que el actual.' : 'Para esta orden, el precio debe ser menor que el actual.');
       post(a, 'SIM', 'trading', `Reserva para orden de ${symbol} (simulada)`, [pay(ACC.comprometido, amount + fee)], pid); a.pending.unshift({ id: pid, at: Date.now(), symbol, side, amount, limit, trigger, ...more }); log(a, `Dejaste una orden de ${symbol} (simulada)`); return;
     }
-    post(a, 'SIM', 'trading', `Apertura ${symbol} (simulado)`, [pay(ACC.comprometido, amount), pay(ACC.comisiones, fee)], pid); a.positions.unshift({ id: pid, at: Date.now(), symbol, side, amount, entry: now, ...more }); log(a, `Abriste ${symbol} a la ${side} en trading simulado`); }, 'trading'); },
+    post(a, 'SIM', 'trading', `Apertura ${symbol} (simulado)`, [pay(ACC.comprometido, amount), pay(ACC.comisiones, fee)], pid); a.positions.unshift({ id: pid, at: Date.now(), symbol, side, amount, entry: now, part: partOf(a, amount), ...more }); log(a, `Abriste ${symbol} a la ${side} en trading simulado`); }, 'trading'); },
   addAlert: async (symbol, p) => { need(asset(symbol) && !asset(symbol)!.old, 'Ese activo no existe.'); await ensureFresh(symbol); return act(a => { need(p > 0 && p < 1e9, 'Escribe un precio válido.'); need(a.alerts.length < 30, 'Máximo 30 alertas.'); need(p !== price(symbol), 'El precio ya está ahí.'); a.alerts.unshift({ id: id(), symbol, price: p, above: p > price(symbol), at: Date.now() }); }); },
   removeAlert: x => act(a => { need(a.alerts.some(q => q.id === x), 'Esa alerta ya no existe.'); a.alerts = a.alerts.filter(q => q.id !== x); }),
   cancelPending: x => act(a => { const o = a.pending.find(p => p.id === x); need(o, 'Esa orden ya no está pendiente.'); a.pending = a.pending.filter(p => p.id !== x); post(a, 'SIM', 'trading', `Orden cancelada de ${o!.symbol} (simulada)`, settleLegs(o!.amount + (o!.fee || 0), 0), x); log(a, `Cancelaste una orden de ${o!.symbol}`); }),
   closePosition: async x => { const p = load().accounts.find(a => a.user.id === load().current)?.positions.find(p => p.id === x); if (p) await ensureFresh(p.symbol); return act(a => close(a, x, 'Cierre manual')); },
   copyTrader: (x, amount) => act(a => { const t = TRADERS.find(t => t.id === x); need(t, 'Ese trader no existe.'); need(!a.copies.some(c => c.traderId === x), 'Ya sigues a este trader.'); int(amount, 1000, 1e9, 'El mínimo es US$ 10 de práctica.'); post(a, 'SIM', 'copy', `Copiar a ${t!.name} (simulado)`, [pay(ACC.comprometido, amount)], x); a.copies.push({ traderId: x, amount, since: Date.now(), index: traderIndex(x) }); a.copyLog.unshift({ at: Date.now(), text: `Empezaste a copiar a ${t!.name}` }); log(a, `Copias a ${t!.name} (simulado)`); }, 'copy'),
   stopCopy: x => act(a => { const k = a.copies.findIndex(c => c.traderId === x); need(k >= 0, 'No sigues a este trader.'); const [c] = a.copies.splice(k, 1), v = copyValue(c), t = TRADERS.find(t => t.id === x)!; post(a, 'SIM', 'copy', `Fin de copia: ${t.name} (simulado)`, settleLegs(c.amount, v - c.amount), x); a.copyLog.unshift({ at: Date.now(), text: `Dejaste de copiar a ${t.name}`, result: v - c.amount }); log(a, `Dejaste de copiar a ${t.name}`); }),
+  traders: async () => [], ranking: async () => RANKING, setTrader: async () => { throw new ApiError(ONLY); }, follow: async () => { throw new ApiError(ONLY); }, unfollow: async () => { throw new ApiError(ONLY); },
   // --- USDT de prueba ---
   requestTransfer: (side, amount) => act(a => {
     int(amount, U, 10_000 * U, 'Escribe entre 1 y 10.000 USDT de prueba.'); const t = { id: id(), at: Date.now(), side, amount, state: side === 'deposito' ? 'completada' as const : 'pendiente' as const };

@@ -2,9 +2,9 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { engine, newAccount, okMail, okName } from '../src/api/engine';
-import { refreshLive } from '../src/api/live';
-import { ApiError, type Api } from '../src/api/types';
+import { allow, engine, follow, mirror, newAccount, okMail, okName, setTrader, trade, traderCard, unfollow, type Db } from '../src/api/engine';
+import { ensureFresh, refreshLive } from '../src/api/live';
+import { ApiError, type Account, type Api } from '../src/api/types';
 import { alpaca } from './alpaca';
 import { checkPass, hashPass, limiter, mark, token } from './auth';
 import type { DbApi } from './db';
@@ -15,12 +15,12 @@ const str = (b: Body, k: string, max = 200) => { const v = b[k]; if (typeof v !=
 type Route = [string, RegExp, (api: Api, p: string[], b: Body) => Promise<unknown>];
 const R = (m: string, path: string, f: Route[2]): Route => [m, new RegExp('^' + path.replace(/:x/g, '([^/]+)') + '$'), f];
 const ROUTES: Route[] = [
-  R('PATCH', '/me', (a, _, b) => a.updateProfile({ name: str(b, 'name'), bio: str(b, 'bio'), hero: num(b, 'hero') })), R('POST', '/inventory/:x/equip', (a, p) => a.equip(p[0])), R('POST', '/shop/purchases', (a, _, b) => a.buyItem(str(b, 'itemId'))), R('POST', '/market/listings/:x/purchase', (a, p) => a.buyListing(p[0])), R('POST', '/market/listings', (a, _, b) => a.sellItem(str(b, 'itemId'), num(b, 'price'))), R('DELETE', '/market/listings/:x', (a, p) => a.cancelListing(p[0])),
+  R('PATCH', '/me', (a, _, b) => a.updateProfile({ name: str(b, 'name'), bio: str(b, 'bio'), hero: num(b, 'hero') })), R('POST', '/inventory/:x/equip', (a, p) => a.equip(p[0])), R('POST', '/shop/purchases', (a, _, b) => a.buyItem(str(b, 'itemId'))), R('POST', '/market/listings', (a, _, b) => a.sellItem(str(b, 'itemId'), num(b, 'price'))), R('DELETE', '/market/listings/:x', (a, p) => a.cancelListing(p[0])),
   R('POST', '/velkarys/daily', a => a.claimDaily()), R('POST', '/missions/:x/claim', (a, p) => a.claimMission(p[0])), R('POST', '/watchlist/:x', (a, p) => a.toggleWatch(p[0])),
   R('POST', '/sim/orders', (a, _, b) => { const s = str(b, 'side'); if (s !== 'compra' && s !== 'venta') throw new Http(400, 'Elige compra o venta.'); return a.orderStock(str(b, 'symbol'), s, num(b, 'qty')); }),
   R('POST', '/sim/positions', (a, _, b) => a.openPosition({ symbol: str(b, 'symbol'), side: str(b, 'side') as 'alza', amount: num(b, 'amount'), limit: opt(b, 'limit'), trigger: b.trigger === undefined ? undefined : str(b, 'trigger') as 'stop', stop: opt(b, 'stop'), take: opt(b, 'take'), lev: opt(b, 'lev'), trail: opt(b, 'trail') })),
   R('POST', '/sim/positions/:x/close', (a, p) => a.closePosition(p[0])), R('DELETE', '/sim/orders/pending/:x', (a, p) => a.cancelPending(p[0])), R('POST', '/sim/alerts', (a, _, b) => a.addAlert(str(b, 'symbol'), num(b, 'price'))), R('DELETE', '/sim/alerts/:x', (a, p) => a.removeAlert(p[0])),
-  R('POST', '/sim/copies/:x', (a, p, b) => a.copyTrader(p[0], num(b, 'amount'))), R('DELETE', '/sim/copies/:x', (a, p) => a.stopCopy(p[0])), R('POST', '/test-usdt/transfers', (a, _, b) => { const s = str(b, 'side'); if (s !== 'deposito' && s !== 'retiro') throw new Http(400, 'Elige depósito o retiro.'); return a.requestTransfer(s, num(b, 'amount')); }),
+  R('DELETE', '/sim/copies/:x', (a, p) => a.stopCopy(p[0])), R('POST', '/test-usdt/transfers', (a, _, b) => { const s = str(b, 'side'); if (s !== 'deposito' && s !== 'retiro') throw new Http(400, 'Elige depósito o retiro.'); return a.requestTransfer(s, num(b, 'amount')); }),
   R('POST', '/sim/mining', (a, _, b) => a.startMining(str(b, 'planId'), str(b, 'scenario') as 'referencia')), R('POST', '/sim/mining/:x/advance', (a, p, b) => a.advanceMining(p[0], num(b, 'days'))), R('POST', '/sim/investments', (a, _, b) => a.invest(str(b, 'productId'), num(b, 'amount'))), R('POST', '/sim/investments/:x/advance', (a, p) => a.advanceInvestment(p[0]))
 ];
 const ADMIN: Route[] = [R('GET', '/admin', a => a.admin()), R('PATCH', '/admin/modules/:x', (a, p, b) => a.setModule(p[0], bool(b, 'on'), str(b, 'reason'))), R('PATCH', '/admin/users/:x', (a, p, b) => a.blockUser(p[0], bool(b, 'blocked'), str(b, 'reason'))), R('POST', '/admin/users/:x/withdrawals/:x/review', (a, p, b) => a.reviewWithdrawal(p[0], p[1], bool(b, 'approve'), str(b, 'reason')))];
@@ -49,14 +49,30 @@ export function createApp({ db, web, https = false, proxy = false, env = {}, alp
     const d = { symbol: str(b, 'symbol').trim().toUpperCase(), side: str(b, 'side') as 'compra', qty: num(b, 'qty') }, reason = str(b, 'reason').trim(); if (reason.length < 5) throw new Http(400, 'Escribe el motivo (mínimo 5 letras).'); await broker.order(d);
     db.audit({ id: crypto.randomUUID(), at: Date.now(), who: me.user.name, action: `Envió a la cuenta de práctica de Alpaca: ${d.side} de ${d.qty} ${d.symbol}`, reason }); return broker.view();
   }
+  /** Cambio que involucra a otras cuentas. Se guarda completo o no se guarda. */
+  const change = (who: string, others: string[], module: Parameters<typeof allow>[2], f: (me: Account, get: (x: string) => Account | undefined, d: Db) => void) => { const s = db.store(who, others), d = structuredClone(s.load()), get = (x: string) => d.accounts.find(a => a.user.id === x), me = get(who); if (!me) throw new Http(401, 'Tu sesión terminó. Entra de nuevo.'); allow(d, me, module); f(me, get, d); s.save(d); };
+  /** Pone al día a una persona que copia a otras. Los traders solo se leen. */
+  const sync = (x: string) => { const s = db.store(x), d = structuredClone(s.load()), a = d.accounts[0]; if (a && !a.blocked && a.follows.length && mirror(a, db.account, d.closed.includes('copy'))) s.save(d); };
+  const syncAll = (ids: string[]) => { for (const x of ids) try { sync(x); } catch (e) { console.error('No se pudo actualizar una copia:', e); } };
+  async function social(who: Who, method: string, path: string, b: Body) {
+    if (path === '/traders' && method === 'GET') return db.publics().map(({ a, n }) => traderCard(a, n)).sort((x, y) => y.total - x.total);
+    if (path === '/traders/me' && method === 'POST') { const on = bool(b, 'on'), bio = str(b, 'bio'); change(who.id, [], on ? 'copy' : undefined, a => setTrader(a, on, bio)); if (!on) syncAll(db.followers(who.id)); return true; }
+    const f = /^\/traders\/([\w-]+)\/follow$/.exec(path); if (f && method === 'POST') { const amount = num(b, 'amount'), stop = opt(b, 'stop'); change(who.id, [f[1]], 'copy', (a, get) => follow(a, get(f[1]), amount, stop)); return true; }
+    if (f && method === 'DELETE') { for (const s of new Set(db.account(who.id)?.positions.filter(p => p.copy?.trader === f[1]).map(p => p.symbol))) await ensureFresh(s); change(who.id, [], undefined, a => unfollow(a, f[1])); return true; }
+    const o = /^\/market\/listings\/([\w-]+)\/purchase$/.exec(path); if (o && method === 'POST') { const seller = db.seller(o[1]); if (!seller || seller === who.id) throw new Http(409, 'Esa oferta ya no está disponible.'); change(who.id, [seller], 'tienda', (a, get) => trade(a, get(seller)!, o[1])); return true; }
+    return false;
+  }
+  /** Agrega las ofertas de los demás jugadores a lo que ve cada uno. */
+  const shown = (x: unknown) => { const a = x as Account | null; return a && typeof a === 'object' && 'user' in a && 'listings' in a ? { ...a, listings: [...a.listings, ...db.offers(a.user.id)] } : x; };
   async function api(q: IncomingMessage, res: ServerResponse, path: string) {
-    const method = q.method || 'GET', who = whoIs(q), write = method !== 'GET'; if (who) res.setHeader('X-CSRF-Token', who.csrf); if (path === '/health') return { ok: true };
+    const method = q.method || 'GET', who = whoIs(q), write = method !== 'GET'; if (who) res.setHeader('X-CSRF-Token', who.csrf); if (path === '/health') return { ok: true }; if (path === '/ranking' && !write) return db.ranking();
     if (write) { const o = q.headers.origin; if (o && o !== `${https ? 'https' : 'http'}://${q.headers.host}` || q.headers['sec-fetch-site'] === 'cross-site') throw new Http(403, 'Solicitud de otro sitio rechazada.'); if (!writes.hit(who?.id || ipOf(q))) throw new Http(429, 'Vas muy rápido. Espera un momento.'); }
-    if (path.startsWith('/auth/') && method === 'POST') return auth(path, q, res, who); if (path === '/me' && !write) return who ? engine(db.store(who.id)).me() : null; if (!who) throw new Http(401, 'Tu sesión terminó. Entra de nuevo.');
+    if (path.startsWith('/auth/') && method === 'POST') return shown(await auth(path, q, res, who)); if (path === '/me' && !write) return who ? shown(await engine(db.store(who.id)).me()) : null; if (!who) throw new Http(401, 'Tu sesión terminó. Entra de nuevo.');
     if (write && q.headers['x-csrf-token'] !== who.csrf) throw new Http(403, 'La página quedó desactualizada. Recárgala.'); const b = write ? await readBody(q) : {}, admin = path.startsWith('/admin');
     const job = async () => {
       if (path === '/admin/broker' && !write || path === '/admin/broker/orders' && method === 'POST') return brokerCall(who, method, b);
-      for (const [m, re, f] of admin ? ADMIN : ROUTES) { const x = m === method && re.exec(path); if (x) { let p: string[]; try { p = x.slice(1).map(decodeURIComponent); } catch { throw new Http(400, 'Dirección no válida.'); } return f(engine(db.store(who.id, admin)), p, b); } } throw new Http(404, 'No existe.');
+      if (!admin) { const r = await social(who, method, path, b); if (r) return r === true ? shown(await engine(db.store(who.id)).me()) : r; }
+      for (const [m, re, f] of admin ? ADMIN : ROUTES) { const x = m === method && re.exec(path); if (x) { let p: string[]; try { p = x.slice(1).map(decodeURIComponent); } catch { throw new Http(400, 'Dirección no válida.'); } const out = shown(await f(engine(db.store(who.id, admin)), p, b)); if (path.startsWith('/sim/positions')) syncAll(db.followers(who.id)); return out; } } throw new Http(404, 'No existe.');
     };
     const key = String(q.headers['idempotency-key'] || ''); if (!write || !key) return job(); if (key.length > 80) throw new Http(400, 'Llave no válida.');   // la misma petición repetida no se ejecuta dos veces
     const now = Date.now(); for (const [k, v] of done) { if (now - v.at < 6e5) break; done.delete(k); } const full = who.id + key, sign = method + path + JSON.stringify(b), old = done.get(full); if (old && old.sign !== sign) throw new Http(409, 'Esa llave ya se usó en otra operación.');
@@ -75,6 +91,6 @@ export function createApp({ db, web, https = false, proxy = false, env = {}, alp
   });
   server.requestTimeout = 20000; server.headersTimeout = 10000;
   /** Revisa órdenes, límites y alertas de todos, aunque nadie tenga la página abierta. */
-  let busy = false; const tick = async () => { if (busy) return; busy = true; try { const ids = db.active(); if (ids.length) { await refreshLive(); for (const id of ids) try { await engine(db.store(id)).me(); } catch (e) { console.error('No se pudo revisar una cuenta:', e); } } } finally { busy = false; } };
+  let busy = false; const tick = async () => { if (busy) return; busy = true; try { const ids = db.active(); if (ids.length) { await refreshLive(); for (const id of ids) try { await engine(db.store(id)).me(); } catch (e) { console.error('No se pudo revisar una cuenta:', e); } syncAll(db.copiers()); } } finally { busy = false; } };
   return { server, tick };
 }

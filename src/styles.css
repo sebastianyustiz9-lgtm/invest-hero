@@ -98,3 +98,4 @@ h2,h3{font-family:'Noto Sans',system-ui,sans-serif;font-weight:700;line-height:1
 @media(max-width:760px){.demo{white-space:normal;text-align:center}}
 .chartbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}.chartbar .btn[aria-pressed=true]{background:#2c2410;color:#ffd98a}.alertbar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px}.alertbar .field{flex:1;min-width:190px;margin:0}.calc{margin:4px 0 12px;font-size:14px}.calc div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #243764}.calc dt{color:#aebfe6}.calc dd{margin:0;font-weight:700}
 .narrow{max-width:420px}.todo{padding-left:20px;line-height:1.9}
+img.crest{object-fit:cover}

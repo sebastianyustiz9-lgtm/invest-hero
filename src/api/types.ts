@@ -18,13 +18,17 @@ export interface AdminUser { id: string; name: string; email: string; role: Role
 export interface AdminView { users: AdminUser[]; totals: Record<Asset3, Record<string, number>>; entries: (Movement & { user: string })[]; withdrawals: (Transfer & { userId: string; user: string })[]; modules: Record<string, boolean>; audit: Audit[] }
 export type Role = 'jugador' | 'admin';
 export interface Order { id: string; at: number; symbol: string; side: 'compra' | 'venta'; qty: number; price: number; total: number; result?: number; fee?: number }
-export interface Position { id: string; at: number; symbol: string; side: 'alza' | 'baja'; amount: number; entry: number; stop?: number; take?: number; /** Apalancamiento. Sin valor = 1. */ lev?: number; /** Stop móvil, en % desde el mejor resultado. */ trail?: number; best?: number; fee?: number }
+export interface Position { id: string; at: number; symbol: string; side: 'alza' | 'baja'; amount: number; entry: number; stop?: number; take?: number; /** Apalancamiento. Sin valor = 1. */ lev?: number; /** Stop móvil, en % desde el mejor resultado. */ trail?: number; best?: number; fee?: number; /** Parte del capital que usó: sirve para copiarla en proporción. */ part?: number; /** Operación copiada de otro usuario. */ copy?: { trader: string; master: string } }
 export type Trigger = 'limite' | 'stop';
 export interface PriceAlert { id: string; symbol: string; price: number; above: boolean; at: number; hit?: number }
 /** Orden que espera un precio. El monto y la comisión quedan reservados. Límite: a mejor precio. Stop: si el precio rompe un nivel. */
 export interface Pending { id: string; at: number; symbol: string; side: 'alza' | 'baja'; amount: number; limit: number; trigger?: Trigger; stop?: number; take?: number; lev?: number; trail?: number; fee?: number }
 export interface ClosedPosition extends Position { exit: number; closedAt: number; result: number; why: string }
 export interface Copy { traderId: string; amount: number; since: number; index: number }
+/** Copia de un usuario real. `cash` es lo reservado que aún no está en operaciones. */
+export interface Follow { trader: string; name: string; amount: number; cash: number; since: number; stop?: number; done: string[] }
+export interface TraderCard { id: string; name: string; hero: number; bio: string; since: number; trades: number; wins: number; total: number; drawdown: number; open: number; followers: number; curve: number[] }
+export interface Rank { name: string; hero: number; level: number; vlk: number }
 export interface Listing { id: string; itemId: string; seller: string; price: number; mine: boolean }
 export interface User { id: string; name: string; email: string; hero: number; bio: string; createdAt: number }
 export interface Account {
@@ -33,7 +37,7 @@ export interface Account {
   hero: { level: number; xp: number; next: number; energy: number };
   items: Record<string, number>; equip: Partial<Record<Slot, string>>; resources: Record<string, number>;
   movements: Movement[]; holdings: Record<string, { qty: number; cost: number }>; orders: Order[]; watch: string[];
-  positions: Position[]; pending: Pending[]; alerts: PriceAlert[]; closed: ClosedPosition[]; copies: Copy[]; copyLog: { at: number; text: string; result?: number }[];
+  positions: Position[]; pending: Pending[]; alerts: PriceAlert[]; closed: ClosedPosition[]; copies: Copy[]; follows: Follow[]; /** Si está, otros usuarios pueden copiarlo. */ trader?: { bio: string; since: number }; copyLog: { at: number; text: string; result?: number }[];
   listings: Listing[]; activity: { at: number; text: string }[];
   rewardDay: string; missions: { id: string; text: string; done: number; goal: number; prize: number; claimed: boolean }[];
 }
@@ -65,6 +69,12 @@ export interface Api {
   closePosition(id: string): Promise<Account>;
   copyTrader(id: string, amount: number): Promise<Account>;
   stopCopy(id: string): Promise<Account>;
+  /** Usuarios reales que aceptaron ser copiados. Solo existe en el servidor. */
+  traders(): Promise<TraderCard[]>;
+  setTrader(on: boolean, bio: string): Promise<Account>;
+  follow(id: string, amount: number, stop?: number): Promise<Account>;
+  unfollow(id: string): Promise<Account>;
+  ranking(): Promise<Rank[]>;
   requestTransfer(side: 'deposito' | 'retiro', amount: number): Promise<Account>;
   startMining(planId: string, scenario: Scenario): Promise<Account>;
   advanceMining(id: string, days: number): Promise<Account>;

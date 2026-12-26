@@ -1,0 +1,28 @@
+# Configuración para alojar el servidor de INVEST-HERO en Render. Sin claves: las claves se escriben en el panel de Render.
+# Tener este archivo no crea ni cobra nada: el servicio se crea solo cuando el dueño lo confirma en Render.
+services:
+  - type: web
+    name: invest-hero
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci --include=dev && npm test && npm run servidor:construir
+    startCommand: node dist-api/index.js
+    healthCheckPath: /v1/health
+    disk:
+      name: datos
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: CARPETA_DATOS
+        value: /var/data
+      - key: DIRECCION
+        value: 0.0.0.0
+      - key: HTTPS
+        value: si
+      - key: DETRAS_DE_PROXY
+        value: si

@@ -31,7 +31,22 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 - `src/api/engine.ts`: reglas compartidas por el servidor y la demostración.
 - `datos-servidor/invest-hero.db`: cuentas y registros. **Cópialo para respaldar. No lo compartas.**
 
-## Falta antes de publicarlo
-Alojamiento con HTTPS (`HTTPS=si`), PostgreSQL si crece, correo para recuperar contraseñas, verificación en dos pasos, respaldos automáticos y una revisión de seguridad independiente.
+## Entre usuarios reales (dinero de práctica)
+- **Copy trading:** solo se copia a quien lo permite. Se copian las operaciones nuevas, en proporción al capital, y se cierran cuando el trader cierra. Se revisa al operar y cada 5 segundos, así que el precio de quien copia puede ser algo distinto.
+- **Mercado entre jugadores:** el objeto y los VELKARYS cambian de dueño en la misma operación; comisión del 5%.
+- **Ranking:** los 5 jugadores con más VELKARYS.
+
+## Ponerlo en internet con Render
+`render.yaml` trae la configuración. Precio leído en render.com el 26-12-2026: US$ 7 al mes por el servidor más US$ 0,25 por 1 GB de disco. El plan gratis no sirve: borra las cuentas en cada reinicio.
+1. Entra a render.com con tu cuenta de GitHub y da acceso solo al repositorio `invest-hero`.
+2. New, Blueprint, elige `invest-hero` y confirma.
+3. Crea tu cuenta en la página nueva. En Render abre Shell y escribe `npm run admin -- tu@correo.com`.
+4. Alpaca: en Environment agrega `ALPACA_KEY_ID` y `ALPACA_SECRET_KEY` de la cuenta de práctica.
+5. Comprobar tras publicar: que `X-Forwarded-For` entregue la dirección de cada visitante. Si no, todos comparten el límite de intentos.
+
+Hay un respaldo diario en `respaldos/`, dentro de la carpeta de datos; se guardan 7. Protege de errores, no de perder el disco.
+
+## Falta antes de abrirlo a mucha gente
+PostgreSQL si crece, correo para confirmar cuentas y recuperar contraseñas, verificación en dos pasos, respaldos fuera del servidor y una revisión de seguridad independiente.
 
 SQLite viene incluida en Node y aún se marca como experimental. Sirve para esta etapa; `schema.sql` es la propuesta para PostgreSQL.

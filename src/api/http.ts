@@ -1,6 +1,6 @@
 // Cliente del servidor real (carpeta server/).
 // La sesión viaja en una cookie HttpOnly que el JavaScript no puede leer.
-import { ApiError, type Account, type AdminView, type Api, type BrokerView } from './types';
+import { ApiError, type Account, type AdminView, type Api, type BrokerView, type Rank, type TraderCard } from './types';
 export function httpApi(base: string): Api {
   let csrf = '';
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -17,6 +17,7 @@ export function httpApi(base: string): Api {
     orderStock: (symbol, side, qty) => post('/sim/orders', { symbol, side, qty }), openPosition: d => post('/sim/positions', d), closePosition: x => post(`/sim/positions/${e(x)}/close`), cancelPending: x => call('DELETE', `/sim/orders/pending/${e(x)}`), copyTrader: (x, amount) => post(`/sim/copies/${e(x)}`, { amount }), stopCopy: x => call('DELETE', `/sim/copies/${e(x)}`),
     requestTransfer: (side, amount) => post('/test-usdt/transfers', { side, amount }), startMining: (planId, scenario) => post('/sim/mining', { planId, scenario }), advanceMining: (x, days) => post(`/sim/mining/${e(x)}/advance`, { days }), invest: (productId, amount) => post('/sim/investments', { productId, amount }), advanceInvestment: x => post(`/sim/investments/${e(x)}/advance`),
     demoRole: async () => { throw new ApiError('El rol lo asigna un administrador.'); }, admin: () => call<AdminView>('GET', '/admin'), setModule: (x, on, reason) => call<AdminView>('PATCH', `/admin/modules/${e(x)}`, { on, reason }), blockUser: (x, on, reason) => call<AdminView>('PATCH', `/admin/users/${e(x)}`, { blocked: on, reason }), reviewWithdrawal: (u, x, approve, reason) => call<AdminView>('POST', `/admin/users/${e(u)}/withdrawals/${e(x)}/review`, { approve, reason }),
+    traders: () => call<TraderCard[]>('GET', '/traders'), ranking: () => call<Rank[]>('GET', '/ranking'), setTrader: (on, bio) => post('/traders/me', { on, bio }), follow: (x, amount, stop) => post(`/traders/${e(x)}/follow`, { amount, stop }), unfollow: x => call('DELETE', `/traders/${e(x)}/follow`),
     addAlert: (symbol, price) => post('/sim/alerts', { symbol, price }), removeAlert: x => call('DELETE', `/sim/alerts/${e(x)}`), broker: () => call<BrokerView>('GET', '/admin/broker'), brokerOrder: (d, reason) => call<BrokerView>('POST', '/admin/broker/orders', { ...d, reason })
   };
 }
