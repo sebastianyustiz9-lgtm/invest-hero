@@ -95,6 +95,9 @@ export async function liveCandles(s: string, r: Range): Promise<{ data: Candle[]
     const from = Date.now() - 31 * 864e5, all = r === '1A' ? S.year[s] || S.saved?.fx[s] || S.fx[s] || [] : S.fx[s] || [], d = r === '1A' ? all : all.filter((x, i) => x[0] > from || i > all.length - 20); return { line: true, data: d.map(([t, v]) => ({ t, o: v, h: v, l: v, c: v })) }; }
   try { return { line: false, data: toCandles(await json(`${BIN}/klines?symbol=${pairOf(s)}&interval=${IV[r][0]}&limit=${IV[r][1]}`)) }; } catch { await fallback('binance'); return { line: false, data: (S.saved?.candles[s]?.[r] || []).map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v })) }; }
 }
+/** Velas para la gráfica de operaciones. Divisas y metales solo tienen un precio por día. */
+export const FRAMES = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1D': '1d' } as const; export type Frame = keyof typeof FRAMES;
+export async function tradeCandles(s: string, f: Frame): Promise<Candle[]> { return src(s) === 'frankfurter' ? (await liveCandles(s, '1A')).data : toCandles(await json(`${BIN}/klines?symbol=${pairOf(s)}&interval=${FRAMES[f]}&limit=500`)); }
 export async function depth(s: string): Promise<{ bids: Pt[]; asks: Pt[] }> { const d = await json(`${BIN}/depth?symbol=${pairOf(s)}&limit=7`), n = (x: string[][]) => x.map(([p, q]) => [+p, +q] as Pt); return { bids: n(d.bids), asks: n(d.asks) }; }
 /** Para el servidor: actualiza los precios sin tener una página abierta. */
 let fxAt = 0; export async function refreshLive() { const jobs = [load('binance')]; if (Date.now() - fxAt > 36e5 || S.st.frankfurter !== 'vivo' && Date.now() - fxAt > 6e4) { fxAt = Date.now(); jobs.push(load('frankfurter')); } await Promise.all(jobs); }

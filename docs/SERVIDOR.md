@@ -45,7 +45,9 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 
 **Los precios de Alpaca no se usan para los jugadores:** su contrato de datos prohíbe pasarlos a otras personas sin permiso (alpaca.markets/support/redistribute-alpaca-api). Alpaca queda solo para el panel del administrador. Los fallos quedan en Observability del panel de Cloudflare.
 
-**Gráficas de TradingView:** en «Mercado completo» y como opción en Trading. Son solo para mirar y van en un marco aislado (`src/components/TradingView.tsx`), así su código no ve la sesión. `server/cabeceras.json` permite solo esa dirección. TradingView recibe datos básicos del visitante, como su dirección de internet, y su nombre debe quedar visible. OANDA quedó descartada: a Chile le toca su filial OANDA Global Markets, que no permite usar la API.
+**Gráfica con tus operaciones:** en Trading, `src/components/TradeChart.tsx` usa Lightweight Charts, el motor libre de TradingView (licencia Apache 2.0, exige mostrar su nombre y enlace). Dibuja entradas, cierres, límites, objetivo y resultado en vivo; el cálculo está en `src/components/marks.ts`. No envía las operaciones a TradingView. Las velas son de Binance y el servidor abre con Kraken, así que la entrada puede quedar un poco separada de la vela.
+
+**Gráficas de TradingView completas:** en «Mercado completo» y como opción en Trading. Son solo para mirar y van en un marco aislado (`src/components/TradingView.tsx`), así su código no ve la sesión. `server/cabeceras.json` permite solo esa dirección. TradingView recibe datos básicos del visitante, como su dirección de internet, y su nombre debe quedar visible. OANDA quedó descartada: a Chile le toca su filial OANDA Global Markets, que no permite usar la API.
 
 La configuración está en `wrangler.jsonc`. Es el mismo servidor, con su propia base de datos.
 1. Crea una cuenta gratis en dash.cloudflare.com. No elijas ningún plan de pago.

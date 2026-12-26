@@ -100,3 +100,7 @@ h2,h3{font-family:'Noto Sans',system-ui,sans-serif;font-weight:700;line-height:1
 .narrow{max-width:420px}.todo{padding-left:20px;line-height:1.9}
 img.crest{object-fit:cover}
 .tv{margin:12px 0 0}.tv iframe{display:block;width:100%;height:clamp(420px,68vh,720px);border:1px solid var(--line);border-radius:8px;background:#0f0f0f}.tv figcaption{font-size:14px;color:var(--dim);margin-top:8px}.desk .tv iframe{height:480px}.views{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:10px 0}.full{margin-top:14px}
+.tchart{position:relative;height:clamp(380px,56vh,540px);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0b0f1a}.tchart>div[role=img]{position:absolute;inset:0;z-index:0}.tchart>:not([role=img]){position:absolute;inset:0;z-index:1;pointer-events:none;display:grid;place-content:center}
+.mine{display:grid;gap:8px}.mine li{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:8px}.mine small{display:block}.mine b{text-align:right}
+/* La gráfica usa una tabla por dentro: que no le lleguen los estilos de nuestras tablas. */
+.tchart table{display:table}.tchart tbody{display:table-row-group}.tchart tr{display:table-row;padding:0;border:0}.tchart td{display:table-cell;padding:0;border:0}.tchart td:before{content:none}

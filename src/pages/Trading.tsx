@@ -1,18 +1,20 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { api } from '../api';
 import { asset, CLASSES, classOf, feeOf, RULES, SHOWN, type Class } from '../api/catalog';
 import { LIQ, positionResult } from '../api/demo';
 import { price } from '../api/prices';
 import { Closed } from '../components/Closed';
-import { Book, LiveChart, saveCsv, Source, statusOf } from '../components/Live';
+import { Book, saveCsv, Source, statusOf } from '../components/Live';
+import { linesOf, marksOf } from '../components/marks';
 import { TradingView, tvSymbol } from '../components/TradingView';
-import { Card, Demo, Field, Head, Table, Tabs } from '../components/ui';
+import { Card, Demo, Empty, Field, Head, Table, Tabs } from '../components/ui';
 import { cents, num, pct, tone, usd, when } from '../format';
 import { useAccount, useApp, useLive, useNow } from '../state';
 import { List, Quote } from './Finance';
 type Group = Class | 'Seguimiento'; type Kind = 'mercado' | 'limite' | 'stop'; type Tab = 'abiertas' | 'pendientes' | 'cerradas' | 'alertas';
 const dec = (v: string) => v.trim() ? Number(v.replace(',', '.')) : undefined, txt = (n: number) => String(+n.toPrecision(6)).replace('.', ','), bads = (n: number | undefined, max: number) => n !== undefined && !(n > 0 && n <= max);
-const VIEW = 'invest-hero-grafica', saved = () => { try { return localStorage.getItem(VIEW) === 'tv' ? 'tv' : 'propia'; } catch { return 'propia'; } };
+const TradeChart = lazy(() => import('../components/TradeChart'));
+const VIEW = 'invest-hero-grafica2', saved = () => { try { return localStorage.getItem(VIEW) === 'tv' ? 'tv' : 'propia'; } catch { return 'propia'; } };
 export function Trading() {
   const [view, setView] = useState<'propia' | 'tv'>(saved), show = (v: 'propia' | 'tv') => { setView(v); try { localStorage.setItem(VIEW, v); } catch { /* sin almacenamiento */ } };
   useLive(); const a = useAccount(), { run, busy } = useApp(), now = useNow(), [g, setG] = useState<Group>('Criptomonedas'), [q, setQ] = useState(''), [s, setS] = useState('BTC'), [side, setSide] = useState<'alza' | 'baja'>('alza'), [kind, setKind] = useState<Kind>('mercado'), [lim, setLim] = useState(''), [amt, setAmt] = useState('250'), [lev, setLev] = useState(1), [stop, setStop] = useState('5'), [take, setTake] = useState('10'), [trail, setTrail] = useState(''), [tab, setTab] = useState<Tab>('abiertas'), [al, setAl] = useState('');
@@ -26,8 +28,9 @@ export function Trading() {
     <Tabs label="Mercado" list={[...CLASSES, 'Seguimiento' as const].map(m => [m, m] as const)} value={g} set={v => { setG(v); setQ(''); const f = SHOWN.find(y => v === 'Seguimiento' ? a.watch.includes(y.symbol) : classOf(y) === v); if (f) pick(f.symbol); }} />
     <div className="desk"><Card className="pickr"><input aria-label="Buscar mercado" placeholder="Buscar mercado" value={q} onChange={e => setQ(e.target.value)} /><List items={list} sel={s} set={pick} now={now} /></Card>
       <Card className="main"><Quote s={s} now={now} side={<button className="btn ghost small" aria-pressed={fav} disabled={busy} onClick={() => run(() => api.toggleWatch(s))}>{fav ? 'Dejar de seguir' : 'Seguir'}</button>} /><Source s={s} />
-        <div className="views"><Tabs label="Gráfica" list={[['propia', 'Con mis operaciones'], ['tv', 'TradingView']]} value={view} set={show} /><a href="#mercado">Ver mercado completo</a></div>
-        {view === 'tv' ? <TradingView symbol={tvSymbol(x)} name={x.name} /> : <LiveChart s={s} now={now} lines={[...mine.slice(0, 3).map((o, i) => ({ v: o.entry, text: `Entrada ${i + 1} (${o.side})` })), ...a.pending.filter(o => o.symbol === s).slice(0, 2).map((o, i) => ({ v: o.limit, text: `Orden ${i + 1}` })), ...a.alerts.filter(o => o.symbol === s && !o.hit).slice(0, 2).map((o, i) => ({ v: o.price, text: `Alerta ${i + 1}` }))]} />}
+        <div className="views"><Tabs label="Gráfica" list={[['propia', 'Con mis operaciones'], ['tv', 'TradingView completo']]} value={view} set={show} /><a href="#mercado">Ver mercado completo</a></div>
+        {view === 'tv' ? <TradingView symbol={tvSymbol(x)} name={x.name} /> : <><Suspense fallback={<Empty>Cargando gráfica…</Empty>}><TradeChart s={s} now={now} marks={marksOf(mine, a.closed.filter(o => o.symbol === s).slice(0, 50))} lines={[...linesOf(mine.slice(0, 5), o => positionResult(o, p)), ...a.pending.filter(o => o.symbol === s).slice(0, 3).map(o => ({ id: o.id, v: o.limit, text: 'Orden', kind: 'orden' as const })), ...a.alerts.filter(o => o.symbol === s && !o.hit).slice(0, 3).map(o => ({ id: o.id, v: o.price, text: 'Alerta', kind: 'orden' as const }))]} /></Suspense>
+          {mine.length > 0 && <ul className="mine">{mine.map(o => { const r = positionResult(o, p); return <li key={o.id}><span>{o.side === 'alza' ? 'Al alza' : 'A la baja'}{(o.lev || 1) > 1 && ` x${o.lev}`}, {usd(o.amount)}<small>Entrada {num(o.entry)}</small></span><b className={tone(r)}>{usd(r, true)}<small>{pct(r / o.amount)}</small></b><button className="btn ghost small" disabled={busy || noPrice} onClick={() => run(() => api.closePosition(o.id), 'Operación cerrada')}>Cerrar</button></li>; })}</ul>}</>}
         <form className="alertbar" onSubmit={e => { e.preventDefault(); void run(() => api.addAlert(s, dec(al)!), `Alerta creada en ${s}`).then(ok => { if (ok) { setAl(''); setTab('alertas'); } }); }}><Field label={`Avisarme cuando ${s} llegue a`} inputMode="decimal" value={al} placeholder={p ? txt(p * 1.02) : ''} onChange={e => setAl(e.target.value)} /><button className="btn ghost" disabled={busy || noPrice || !(dec(al)! > 0)}>Crear alerta</button></form></Card>
       <Card title={`Operar ${s}`} className="ticket"><form onSubmit={e => { e.preventDefault(); void run(() => api.openPosition({ symbol: s, side, amount: c, limit: L, trigger: kind === 'stop' ? 'stop' : 'limite', stop: dec(stop), take: dec(take), lev, trail: dec(trail) }), L ? `Orden simulada en ${s}` : `Operación simulada en ${s} abierta`).then(ok => { if (ok) setTab(L ? 'pendientes' : 'abiertas'); }); }}><Tabs label="Dirección" list={[['alza', 'Al alza'], ['baja', 'A la baja']]} value={side} set={setD} /><Tabs label="Tipo de orden" list={[['mercado', 'Ahora'], ['limite', 'Límite'], ['stop', 'Stop']]} value={kind} set={setK} />
         {kind !== 'mercado' && <Field label={kind === 'stop' ? 'Precio stop' : 'Precio límite'} inputMode="decimal" value={lim} onChange={e => setLim(e.target.value)} hint={`Se abre si el precio ${up ? 'sube' : 'baja'} hasta aquí.`} />}<Field label="Monto de práctica (US$)" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} hint="Mínimo US$ 10." />
