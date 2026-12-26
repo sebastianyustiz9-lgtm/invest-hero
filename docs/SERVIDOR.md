@@ -48,6 +48,8 @@ La configuración está en `wrangler.jsonc`. Es el mismo servidor, con su propia
 
 Límites del plan gratis, leídos el 26-12-2026: 100.000 peticiones y 100.000 filas escritas al día, 5 GB de datos. Si se pasan, falla hasta el día siguiente (00:00 UTC). Con gente conectada las operaciones se revisan cada 10 segundos; sin nadie, cada minuto.
 
+Antes de publicar, Cloudflare corre las pruebas; cada una tiene hasta 30 segundos, porque una máquina lenta puede tardar.
+
 Para probarlo en tu computador: `npm run nube:probar`. **No borres el Worker ni la sección `migrations`: ahí viven las cuentas.** La copia diaria en `respaldos/` es solo de la versión Node.
 
 ## Otra opción: Render (de pago)

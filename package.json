@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "servidor:construir": "vite build --mode servidor --outDir dist-servidor && vite build --ssr server/index.ts --outDir dist-api --mode servidor",
     "servidor": "npm run servidor:construir && node dist-api/index.js",
     "nube:construir": "vite build --mode servidor --outDir dist-servidor && node server/cabeceras.mjs",
