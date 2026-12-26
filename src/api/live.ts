@@ -45,6 +45,21 @@ export function fxSeries(rows: { date: string; quote: string; rate: number }[]) 
 export const fxQuotes = (list: string[] = FX_LIST.map(a => a.symbol)) => [...new Set(list.flatMap(s => s.split('/')))].filter(x => x !== 'USD').join();
 export const toCandles = (k: (string | number)[][]): Candle[] => k.map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[7] }));
 async function crypto() { const d: { symbol: string; lastPrice: string; openPrice: string }[] = await json(`${BIN}/ticker/24hr?type=MINI&symbols=${encodeURIComponent(JSON.stringify(BIN_LIST.map(a => a.pair)))}`), by = new Map(d.map(x => [x.symbol, x])), at = Date.now(); for (const a of BIN_LIST) { const x = by.get(a.pair!); if (x && +x.lastPrice > 0) S.q[a.symbol] = { p: +x.lastPrice, day: +x.lastPrice / +x.openPrice - 1, at }; } }
+/** Respaldo del servidor: Binance rechaza a Cloudflare. Kraken tiene las criptomonedas y el oro, no las acciones ni los ETF. Pasa de dólares a USDT para usar la misma unidad que Binance. */
+const KRAKEN = 'https://api.kraken.com/0/public/Ticker', ALIAS: Record<string, string> = { BTC: 'XBT', DOGE: 'XDG' };
+const KRA_LIST = BIN_LIST.filter(a => a.market === 'trading').map(a => { const b = a.pair!.slice(0, -4); return { symbol: a.symbol, base: ALIAS[b] || b }; });
+let skipUntil = 0;   // si Binance prohíbe el acceso, no se insiste durante 10 minutos
+async function kraken() {
+  const d: { error?: string[]; result?: Record<string, { a: string[]; b: string[]; o: string }> } = await json(`${KRAKEN}?pair=${[...KRA_LIST.map(x => x.base), 'USDT'].map(b => b + 'USD').join()}`); if (d.error?.length || !d.result) throw new Error(`Kraken: ${d.error?.join()}`);
+  const row = (b: string) => d.result![b + 'USD'] || d.result![`X${b}ZUSD`] || d.result![b + 'ZUSD'], mid = (b: string) => { const x = row(b); return x ? (+x.a[0] + +x.b[0]) / 2 : NaN; }, usdt = mid('USDT'), at = Date.now(); if (!(usdt > .9 && usdt < 1.1)) throw new Error('Kraken: sin precio de USDT');
+  let n = 0; for (const { symbol, base } of KRA_LIST) { const p = mid(base); if (p > 0) { S.q[symbol] = { p: p / usdt, day: p / +row(base).o - 1, at }; n++; } } if (!n) throw new Error('Kraken: respuesta vacía');
+}
+const onServer = () => typeof document === 'undefined';
+async function binance() {
+  if (!onServer()) return crypto(); let why: unknown = 'en pausa';
+  if (Date.now() >= skipUntil) try { return await crypto(); } catch (e) { why = e; if (/\b(403|451)\b/.test(String(e).slice(0, 12))) skipUntil = Date.now() + 6e5; console.error('Sin precios de Binance, se usa Kraken:', String(e)); }
+  try { await kraken(); } catch (e) { throw new Error(`Binance: ${why}. ${e}`); }
+}
 const since = (days: number) => new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
 async function forex() {
   S.fx = fxSeries(await json(`${FX}?base=USD&quotes=${fxQuotes()}&from=${since(45)}`));
@@ -54,7 +69,7 @@ async function fallback(k: Src) {   // sin conexión con la fuente: se muestran 
   if (S.st[k] === 'vivo' && LIVE.some(a => a.live === k && fresh(a.symbol, 2))) return;
   try { S.saved ??= await json('./datos/precios.json') as Saved; for (const a of LIVE) if (a.live === k && S.saved.quotes[a.symbol]) { const [p, day] = S.saved.quotes[a.symbol]; if ((S.q[a.symbol]?.at || 0) < S.saved.at) S.q[a.symbol] = { p, day, at: S.saved.at }; S.week[a.symbol] ??= S.saved.week[a.symbol]; if (k === 'frankfurter') S.fx[a.symbol] ??= S.saved.fx[a.symbol]; } S.st[k] = 'guardado'; } catch { S.st[k] = 'sin'; }
 }
-const load = (k: Src) => (k === 'binance' ? crypto() : forex()).then(() => { S.st[k] = 'vivo'; }).catch(e => { if (typeof document === 'undefined') console.error(`Sin precios de ${SOURCES[k].name}:`, String(e)); return fallback(k); }).then(tell);
+const load = (k: Src) => (k === 'binance' ? binance() : forex()).then(() => { S.st[k] = 'vivo'; }).catch(e => { if (onServer()) console.error(`Sin precios de ${SOURCES[k].name}:`, String(e)); return fallback(k); }).then(tell);
 let sparks = false;
 async function weeks() {   // de a 8, para no saturar un teléfono
   if (sparks || S.st.binance !== 'vivo') return; sparks = true; const q = [...BIN_LIST]; await Promise.all(Array.from({ length: 8 }, async () => { for (let a = q.shift(); a; a = q.shift()) try { S.week[a.symbol] = toCandles(await json(`${BIN}/klines?symbol=${a.pair}&interval=6h&limit=28`)).map(c => c.c); } catch { /* sin mini gráfico */ } })); tell(); }
@@ -64,7 +79,7 @@ export function watchLive(f: () => void) {
   return () => { subs.delete(f); if (!subs.size) timers.forEach(clearInterval); };
 }
 /** Antes de abrir o cerrar se exige un precio reciente. */
-export async function ensureFresh(s: string) { const k = src(s); if (!k || fresh(s, .3)) return; await load(k); if (!fresh(s)) throw new ApiError('No hay un precio reciente de este mercado. Revisa tu conexión e inténtalo otra vez.'); }
+export async function ensureFresh(s: string) { const k = src(s); if (!k || fresh(s, .3)) return; await load(k); if (!fresh(s)) throw new ApiError('No hay un precio reciente de este mercado. Inténtalo en un momento.'); }
 const IV: Record<Range, [string, number]> = { '1D': ['30m', 48], '1S': ['4h', 42], '1M': ['12h', 60], '1A': ['1w', 52] };
 export async function liveCandles(s: string, r: Range): Promise<{ data: Candle[]; line: boolean }> {
   if (src(s) === 'frankfurter') { if (r === '1A' && !S.year[s] && S.st.frankfurter === 'vivo') try { S.year[s] = fxSeries(await json(`${FX}?base=USD&quotes=${fxQuotes([s])}&from=${since(366)}`))[s]; } catch { /* se usa lo guardado */ }

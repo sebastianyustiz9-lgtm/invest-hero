@@ -39,7 +39,9 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 - **Ranking:** los 5 jugadores con más VELKARYS.
 
 ## Ponerlo en internet gratis con Cloudflare (recomendado)
-**Publicado el 26-12-2026:** https://invest-hero.yustizsebastian090.workers.dev. Se actualiza solo con cada cambio en `main`, si pasan las pruebas. Falta comprobar ahí, con cuentas reales, el registro, el copy trading y que el servidor reciba precios de Binance.
+**Publicado el 26-12-2026:** https://invest-hero.yustizsebastian090.workers.dev. Se actualiza solo con cada cambio en `main`, si pasan las pruebas. Falta comprobar ahí el copy trading con dos cuentas.
+
+**Precios en Cloudflare:** Binance rechaza a sus servidores (error 403, visto el 26-12-2026). Para criptomonedas y oro el servidor usa Kraken, pasado de dólares a USDT. Las acciones y los ETF se ven, pero ahí no se pueden operar hasta conectar otra fuente. Los fallos quedan en Observability del panel de Cloudflare.
 
 La configuración está en `wrangler.jsonc`. Es el mismo servidor, con su propia base de datos.
 1. Crea una cuenta gratis en dash.cloudflare.com. No elijas ningún plan de pago.
