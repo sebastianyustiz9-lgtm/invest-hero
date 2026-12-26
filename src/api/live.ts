@@ -29,7 +29,7 @@ interface Saved { at: number; quotes: Record<string, [number, number]>; week: Re
 const S = { q: {} as Record<string, { p: number; day: number; at: number }>, week: {} as Record<string, number[]>, fx: {} as Record<string, Pt[]>, year: {} as Record<string, Pt[]>, st: { binance: 'cargando', frankfurter: 'cargando' } as Record<Src, Status>, saved: null as Saved | null };
 try { S.q = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* sin almacenamiento */ }
 const subs = new Set<() => void>(), tell = () => { try { localStorage.setItem(KEY, JSON.stringify(S.q)); } catch { /* igual */ } subs.forEach(f => f()); };
-const json = async (u: string) => { const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+const json = async (u: string) => { const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`); return r.json(); };
 export const livePrice = (s: string) => S.q[s]?.p ?? NaN;
 export const liveDay = (s: string) => S.q[s]?.day ?? NaN;
 export const liveWeek = (s: string) => S.week[s] || [];
@@ -54,7 +54,7 @@ async function fallback(k: Src) {   // sin conexión con la fuente: se muestran 
   if (S.st[k] === 'vivo' && LIVE.some(a => a.live === k && fresh(a.symbol, 2))) return;
   try { S.saved ??= await json('./datos/precios.json') as Saved; for (const a of LIVE) if (a.live === k && S.saved.quotes[a.symbol]) { const [p, day] = S.saved.quotes[a.symbol]; if ((S.q[a.symbol]?.at || 0) < S.saved.at) S.q[a.symbol] = { p, day, at: S.saved.at }; S.week[a.symbol] ??= S.saved.week[a.symbol]; if (k === 'frankfurter') S.fx[a.symbol] ??= S.saved.fx[a.symbol]; } S.st[k] = 'guardado'; } catch { S.st[k] = 'sin'; }
 }
-const load = (k: Src) => (k === 'binance' ? crypto() : forex()).then(() => { S.st[k] = 'vivo'; }).catch(() => fallback(k)).then(tell);
+const load = (k: Src) => (k === 'binance' ? crypto() : forex()).then(() => { S.st[k] = 'vivo'; }).catch(e => { if (typeof document === 'undefined') console.error(`Sin precios de ${SOURCES[k].name}:`, String(e)); return fallback(k); }).then(tell);
 let sparks = false;
 async function weeks() {   // de a 8, para no saturar un teléfono
   if (sparks || S.st.binance !== 'vivo') return; sparks = true; const q = [...BIN_LIST]; await Promise.all(Array.from({ length: 8 }, async () => { for (let a = q.shift(); a; a = q.shift()) try { S.week[a.symbol] = toCandles(await json(`${BIN}/klines?symbol=${a.pair}&interval=6h&limit=28`)).map(c => c.c); } catch { /* sin mini gráfico */ } })); tell(); }
