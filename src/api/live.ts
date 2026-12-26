@@ -45,14 +45,23 @@ export function fxSeries(rows: { date: string; quote: string; rate: number }[]) 
 export const fxQuotes = (list: string[] = FX_LIST.map(a => a.symbol)) => [...new Set(list.flatMap(s => s.split('/')))].filter(x => x !== 'USD').join();
 export const toCandles = (k: (string | number)[][]): Candle[] => k.map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[7] }));
 async function crypto() { const d: { symbol: string; lastPrice: string; openPrice: string }[] = await json(`${BIN}/ticker/24hr?type=MINI&symbols=${encodeURIComponent(JSON.stringify(BIN_LIST.map(a => a.pair)))}`), by = new Map(d.map(x => [x.symbol, x])), at = Date.now(); for (const a of BIN_LIST) { const x = by.get(a.pair!); if (x && +x.lastPrice > 0) S.q[a.symbol] = { p: +x.lastPrice, day: +x.lastPrice / +x.openPrice - 1, at }; } }
-/** Respaldo del servidor: Binance rechaza a Cloudflare. Kraken tiene las criptomonedas y el oro, no las acciones ni los ETF. Pasa de dólares a USDT para usar la misma unidad que Binance. */
+/** Respaldo del servidor: Binance rechaza a Cloudflare. Kraken tiene las criptomonedas, el oro y acciones y ETF en versión digital (xStocks), pero solo unas once con compra y venta bien juntas. Pasa de dólares a USDT para usar la misma unidad que Binance. */
 const KRAKEN = 'https://api.kraken.com/0/public/Ticker', ALIAS: Record<string, string> = { BTC: 'XBT', DOGE: 'XDG' };
 const KRA_LIST = BIN_LIST.filter(a => a.market === 'trading').map(a => { const b = a.pair!.slice(0, -4); return { symbol: a.symbol, base: ALIAS[b] || b }; });
+/** Acciones y ETF que Kraken no tiene: esperan a Binance. */
+const NO_KRAKEN = ['COST', 'BABA', 'EWZ', 'EWJ', 'IBIT'], KRA_STOCKS = BIN_LIST.filter(a => a.market === 'bolsa' && !NO_KRAKEN.includes(a.symbol)).map(a => ({ symbol: a.symbol, pair: (a.symbol === 'BRKB' ? 'BRK.B' : a.symbol) + 'xUSD' }));
+const WIDE = .01;   // si compra y venta se separan más de 1%, el precio no es confiable y no se usa
 let skipUntil = 0;   // si Binance prohíbe el acceso, no se insiste durante 10 minutos
+interface Ticker { error?: string[]; result?: Record<string, { a: string[]; b: string[]; o: string }> }
+async function krakenStocks(usdt: number) {
+  const d: Ticker = await json(`${KRAKEN}?asset_class=tokenized_asset&pair=${KRA_STOCKS.map(x => x.pair).join()}`); if (d.error?.length || !d.result) throw new Error(`Kraken: ${d.error?.join()}`); const at = Date.now();
+  for (const { symbol, pair } of KRA_STOCKS) { const x = d.result[pair]; if (!x) continue; const a = +x.a[0], b = +x.b[0], p = (a + b) / 2; if (b > 0 && a >= b && (a - b) / p <= WIDE) S.q[symbol] = { p: p / usdt, day: p / +x.o - 1, at }; }
+}
 async function kraken() {
-  const d: { error?: string[]; result?: Record<string, { a: string[]; b: string[]; o: string }> } = await json(`${KRAKEN}?pair=${[...KRA_LIST.map(x => x.base), 'USDT'].map(b => b + 'USD').join()}`); if (d.error?.length || !d.result) throw new Error(`Kraken: ${d.error?.join()}`);
+  const d: Ticker = await json(`${KRAKEN}?pair=${[...KRA_LIST.map(x => x.base), 'USDT'].map(b => b + 'USD').join()}`); if (d.error?.length || !d.result) throw new Error(`Kraken: ${d.error?.join()}`);
   const row = (b: string) => d.result![b + 'USD'] || d.result![`X${b}ZUSD`] || d.result![b + 'ZUSD'], mid = (b: string) => { const x = row(b); return x ? (+x.a[0] + +x.b[0]) / 2 : NaN; }, usdt = mid('USDT'), at = Date.now(); if (!(usdt > .9 && usdt < 1.1)) throw new Error('Kraken: sin precio de USDT');
   let n = 0; for (const { symbol, base } of KRA_LIST) { const p = mid(base); if (p > 0) { S.q[symbol] = { p: p / usdt, day: p / +row(base).o - 1, at }; n++; } } if (!n) throw new Error('Kraken: respuesta vacía');
+  try { await krakenStocks(usdt); } catch (e) { console.error('Sin precios de acciones:', String(e)); }   // si fallan las acciones, las criptomonedas siguen
 }
 const onServer = () => typeof document === 'undefined';
 async function binance() {
@@ -79,7 +88,7 @@ export function watchLive(f: () => void) {
   return () => { subs.delete(f); if (!subs.size) timers.forEach(clearInterval); };
 }
 /** Antes de abrir o cerrar se exige un precio reciente. */
-export async function ensureFresh(s: string) { const k = src(s); if (!k || fresh(s, .3)) return; await load(k); if (!fresh(s)) throw new ApiError('No hay un precio reciente de este mercado. Inténtalo en un momento.'); }
+export async function ensureFresh(s: string) { const k = src(s); if (!k || fresh(s, .3)) return; await load(k); if (!fresh(s)) throw new ApiError(onServer() && BIN_LIST.some(a => a.symbol === s && a.market === 'bolsa') ? 'No hay un precio reciente y confiable de esta acción. Prueba más tarde o con otra, como AAPL o SPY.' : 'No hay un precio reciente de este mercado. Inténtalo en un momento.'); }
 const IV: Record<Range, [string, number]> = { '1D': ['30m', 48], '1S': ['4h', 42], '1M': ['12h', 60], '1A': ['1w', 52] };
 export async function liveCandles(s: string, r: Range): Promise<{ data: Candle[]; line: boolean }> {
   if (src(s) === 'frankfurter') { if (r === '1A' && !S.year[s] && S.st.frankfurter === 'vivo') try { S.year[s] = fxSeries(await json(`${FX}?base=USD&quotes=${fxQuotes([s])}&from=${since(366)}`))[s]; } catch { /* se usa lo guardado */ }
