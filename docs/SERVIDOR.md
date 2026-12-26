@@ -39,9 +39,11 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 - **Ranking:** los 5 jugadores con más VELKARYS.
 
 ## Ponerlo en internet gratis con Cloudflare (recomendado)
-**Publicado el 26-12-2026:** https://invest-hero.yustizsebastian090.workers.dev. Se actualiza solo con cada cambio en `main`, si pasan las pruebas. Falta comprobar ahí el copy trading con dos cuentas.
+**Publicado el 26-12-2026:** https://invest-hero.yustizsebastian090.workers.dev. Se actualiza solo con cada cambio en `main`, si pasan las pruebas. Comprobado ahí con cuentas reales y dinero de práctica: registro, administración, operar Bitcoin y euro/dólar, y copy trading.
 
 **Precios en Cloudflare:** Binance rechaza a sus servidores (error 403, visto el 26-12-2026). Para criptomonedas y oro el servidor usa Kraken, pasado de dólares a USDT. Las acciones y los ETF se ven, pero ahí no se pueden operar hasta conectar otra fuente. Los fallos quedan en Observability del panel de Cloudflare.
+
+**Gráficas de TradingView:** en «Mercado completo» y como opción en Trading. Son solo para mirar y van en un marco aislado (`src/components/TradingView.tsx`), así su código no ve la sesión. `server/cabeceras.json` permite solo esa dirección. TradingView recibe datos básicos del visitante, como su dirección de internet, y su nombre debe quedar visible. OANDA quedó descartada: a Chile le toca su filial OANDA Global Markets, que no permite usar la API.
 
 La configuración está en `wrangler.jsonc`. Es el mismo servidor, con su propia base de datos.
 1. Crea una cuenta gratis en dash.cloudflare.com. No elijas ningún plan de pago.

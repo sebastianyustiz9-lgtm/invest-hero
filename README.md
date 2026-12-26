@@ -16,7 +16,7 @@ Para detenerlo: Ctrl + C en la terminal. Necesitas Node 22.13 o más nuevo.
 | `npm run build` | Crea en `dist/` la versión lista para subir a un servidor web |
 
 ## Qué es real y qué es de práctica
-- **Reales:** los precios de los mercados. Vienen de Binance y Frankfurter (Kraken es el respaldo del servidor), solo para mirar.
+- **Reales:** los precios de los mercados. Vienen de Binance y Frankfurter (Kraken es el respaldo del servidor), solo para mirar. Las gráficas de «Mercado completo» son de TradingView.
 - **De práctica:** todo el dinero, las compras, el trading, el copy trading, la minería y las inversiones.
 - **Página de demostración:** las cuentas viven en el navegador de cada persona y no son seguras. No uses una contraseña que ya tengas en otro sitio.
 - **Servidor (`server/`):** guarda cuentas y contraseñas protegidas. Usa las mismas reglas, en `src/api/engine.ts`.
