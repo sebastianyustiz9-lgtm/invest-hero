@@ -110,3 +110,4 @@ img.crest{object-fit:cover}
 .deal-buy,.deal-sell{border:0;border-radius:8px;color:#fff;font-weight:800;font-size:17px;min-height:52px;cursor:pointer;width:100%}.tbuy{color:#7fb0ff}.tsell{color:#ff9385}.mt{display:flex;flex-wrap:wrap;gap:6px 22px;padding:10px 12px;background:#0b1534;border:1px solid var(--line);border-radius:8px}.mt dt{font-size:13px;color:var(--dim)}.mt dd{font-weight:800;font-variant-numeric:tabular-nums}
 .tchart>.corner:not([role=img]){inset:8px auto auto 8px;display:block;width:min(290px,calc(100% - 84px));z-index:2;pointer-events:auto}
 @media(max-width:760px){.tchart>.corner:not([role=img]){width:calc(100% - 16px)}.oneclick{width:100%}.oneclick>button{padding:5px 4px}.bigp{font-size:13px}.bigp i{font-size:21px}}
+.stops{grid-column:1/-1;display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line)}.acts{display:flex;gap:6px}@media(max-width:760px){.mine li{grid-template-columns:1fr auto}.acts{grid-column:1/-1}.acts .btn{flex:1}}

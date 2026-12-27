@@ -4,6 +4,7 @@ import { asset, classOf, feeOf, HEROES, RANKING, item, RULES, TRADERS } from './
 import { ACC, balances, checkLegs, net, settleLegs, type Asset3, type Leg, type Module } from './ledger';
 import { miningDay, PLANS, productMonth, PRODUCTS, U } from './plans';
 import { ensureFresh, fresh as recent } from './live';
+import { pctAt } from './lots';
 import { price, traderIndex } from './prices';
 import { ApiError, type Account, type AdminView, type Api, type Audit, type Follow, type Movement, type Slot, type TraderCard, type Trigger } from './types';
 export const START_SIM = 1_000_000;                       // US$ 10.000 de práctica, en centavos
@@ -64,8 +65,8 @@ const reached = (o: { side: 'alza' | 'baja'; limit: number; trigger?: Trigger },
 function settle(a: Account) {
   let n = 0; for (const o of [...a.pending]) { const p = price(o.symbol); if (!recent(o.symbol, 2) || !reached(o, p)) continue; a.pending = a.pending.filter(x => x.id !== o.id); if (o.fee) post(a, 'SIM', 'trading', `Comisión simulada: ${o.symbol}`, [{ from: ACC.comprometido, to: ACC.comisiones, amount: o.fee }], o.id); a.positions.unshift({ id: o.id, at: Date.now(), symbol: o.symbol, side: o.side, amount: o.amount, entry: p, stop: o.stop, take: o.take, lev: o.lev, trail: o.trail, fee: o.fee, part: partOf(a, o.amount) }); log(a, `Se ejecutó tu orden de ${o.symbol} a la ${o.side} (simulada)`); n++; }
   for (const p of [...a.positions]) {
-    if (!recent(p.symbol, 2)) continue; const r = positionResult(p, price(p.symbol)) / p.amount * 100; if (p.trail && r > (p.best || 0)) { p.best = r; n++; }
-    const why = (p.lev || 1) > 1 && r <= -LIQ ? 'Margen agotado' : p.stop && r <= -p.stop ? 'Límite de pérdida' : p.take && r >= p.take ? 'Objetivo alcanzado' : p.trail && r <= (p.best || 0) - p.trail ? 'Stop móvil' : ''; if (why) { close(a, p.id, why); n++; }
+    if (!recent(p.symbol, 2)) continue; const r = Math.max(-100, pctAt(p, price(p.symbol))), E = 1e-9; if (p.trail && r > (p.best || 0)) { p.best = r; n++; }
+    const why = (p.lev || 1) > 1 && r <= -LIQ ? 'Margen agotado' : p.stop !== undefined && r <= -p.stop + E ? p.stop > 0 ? 'Límite de pérdida' : 'SL movido' : p.take !== undefined && r >= p.take - E ? 'Objetivo alcanzado' : p.trail && r <= (p.best || 0) - p.trail + E ? 'Stop móvil' : ''; if (why) { close(a, p.id, why); n++; }
   }
   for (const x of a.alerts) if (!x.hit && recent(x.symbol, 2) && (x.above ? price(x.symbol) >= x.price : price(x.symbol) <= x.price)) { x.hit = Date.now(); log(a, `Alerta: ${x.symbol} llegó a tu precio`); n++; } return n;
 }
@@ -165,6 +166,11 @@ return {
   addAlert: async (symbol, p) => { need(asset(symbol) && !asset(symbol)!.old, 'Ese activo no existe.'); await ensureFresh(symbol); return act(a => { need(p > 0 && p < 1e9, 'Escribe un precio válido.'); need(a.alerts.length < 30, 'Máximo 30 alertas.'); need(p !== price(symbol), 'El precio ya está ahí.'); a.alerts.unshift({ id: id(), symbol, price: p, above: p > price(symbol), at: Date.now() }); }); },
   removeAlert: x => act(a => { need(a.alerts.some(q => q.id === x), 'Esa alerta ya no existe.'); a.alerts = a.alerts.filter(q => q.id !== x); }),
   cancelPending: x => act(a => { const o = a.pending.find(p => p.id === x); need(o, 'Esa orden ya no está pendiente.'); a.pending = a.pending.filter(p => p.id !== x); post(a, 'SIM', 'trading', `Orden cancelada de ${o!.symbol} (simulada)`, settleLegs(o!.amount + (o!.fee || 0), 0), x); log(a, `Cancelaste una orden de ${o!.symbol}`); }),
+  editPosition: async (x, { sl, tp }) => { const q = load().accounts.find(a => a.user.id === load().current)?.positions.find(p => p.id === x); if (q) await ensureFresh(q.symbol); return act(a => {
+    const p = a.positions.find(p => p.id === x), now = p ? price(p.symbol) : 0; need(p, 'Esa operación ya está cerrada.'); const buy = p!.side === 'alza', ok = (v: number | undefined, below: boolean) => v === undefined || (v > 0 && v < 1e9 && (below ? v < now : v > now));
+    need(ok(sl, buy), `El SL de una ${buy ? 'compra va debajo' : 'venta va encima'} del precio actual.`); need(ok(tp, !buy), `El TP de una ${buy ? 'compra va encima' : 'venta va debajo'} del precio actual.`);
+    const stop = sl === undefined ? undefined : 0 - pctAt(p!, sl), take = tp === undefined ? undefined : pctAt(p!, tp); need(stop === undefined || stop <= 100, 'El SL está demasiado lejos: perderías más que el margen.'); need(take === undefined || take <= 1000, 'El TP está demasiado lejos.');
+    if (stop === undefined) delete p!.stop; else p!.stop = stop; if (take === undefined) delete p!.take; else p!.take = take; log(a, `Cambiaste el SL y TP de ${p!.symbol} (simulado)`); }); },
   closePosition: async x => { const p = load().accounts.find(a => a.user.id === load().current)?.positions.find(p => p.id === x); if (p) await ensureFresh(p.symbol); return act(a => close(a, x, 'Cierre manual')); },
   copyTrader: (x, amount) => act(a => { const t = TRADERS.find(t => t.id === x); need(t, 'Ese trader no existe.'); need(!a.copies.some(c => c.traderId === x), 'Ya sigues a este trader.'); int(amount, 1000, 1e9, 'El mínimo es US$ 10 de práctica.'); post(a, 'SIM', 'copy', `Copiar a ${t!.name} (simulado)`, [pay(ACC.comprometido, amount)], x); a.copies.push({ traderId: x, amount, since: Date.now(), index: traderIndex(x) }); a.copyLog.unshift({ at: Date.now(), text: `Empezaste a copiar a ${t!.name}` }); log(a, `Copias a ${t!.name} (simulado)`); }, 'copy'),
   stopCopy: x => act(a => { const k = a.copies.findIndex(c => c.traderId === x); need(k >= 0, 'No sigues a este trader.'); const [c] = a.copies.splice(k, 1), v = copyValue(c), t = TRADERS.find(t => t.id === x)!; post(a, 'SIM', 'copy', `Fin de copia: ${t.name} (simulado)`, settleLegs(c.amount, v - c.amount), x); a.copyLog.unshift({ at: Date.now(), text: `Dejaste de copiar a ${t.name}`, result: v - c.amount }); log(a, `Dejaste de copiar a ${t.name}`); }),

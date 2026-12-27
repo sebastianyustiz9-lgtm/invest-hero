@@ -7,7 +7,7 @@ export const priceAt = (p: Pick<Position, 'entry' | 'side' | 'lev'>, r: number) 
 /** Líneas de las operaciones abiertas: entrada con su resultado, límite de pérdida, objetivo y stop móvil. */
 export const linesOf = (l: Position[], result: (p: Position) => number): Line[] => l.flatMap((p, i) => {
   const n = l.length > 1 ? ` ${i + 1}` : '', out: Line[] = [{ id: p.id, v: p.entry, text: `Entrada${n} ${usd(result(p), true)}`, kind: 'entrada' }], add = (k: string, r: number, text: string, kind: Line['kind']) => { const v = priceAt(p, r); if (v > 0) out.push({ id: p.id + k, v, text: text + n, kind }); };
-  if (p.stop) add('s', -p.stop, 'Pérdida', 'perdida'); if (p.take) add('t', p.take, 'Objetivo', 'objetivo'); if (p.trail) add('m', (p.best || 0) - p.trail, 'Stop móvil', 'perdida'); return out;
+  if (p.stop !== undefined) add('s', -p.stop, 'SL', p.stop > 0 ? 'perdida' : 'objetivo'); if (p.take !== undefined) add('t', p.take, 'TP', 'objetivo'); if (p.trail) add('m', (p.best || 0) - p.trail, 'Stop móvil', 'perdida'); return out;
 });
 /** Flechas donde se entró y puntos donde se cerró, en orden de tiempo. */
 export const marksOf = (open: Position[], closed: ClosedPosition[]): Mark[] => [

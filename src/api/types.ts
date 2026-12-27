@@ -18,7 +18,7 @@ export interface AdminUser { id: string; name: string; email: string; role: Role
 export interface AdminView { users: AdminUser[]; totals: Record<Asset3, Record<string, number>>; entries: (Movement & { user: string })[]; withdrawals: (Transfer & { userId: string; user: string })[]; modules: Record<string, boolean>; audit: Audit[] }
 export type Role = 'jugador' | 'admin';
 export interface Order { id: string; at: number; symbol: string; side: 'compra' | 'venta'; qty: number; price: number; total: number; result?: number; fee?: number }
-export interface Position { id: string; at: number; symbol: string; side: 'alza' | 'baja'; amount: number; entry: number; stop?: number; take?: number; /** Apalancamiento. Sin valor = 1. */ lev?: number; /** Stop móvil, en % desde el mejor resultado. */ trail?: number; best?: number; fee?: number; /** Parte del capital que usó: sirve para copiarla en proporción. */ part?: number; /** Operación copiada de otro usuario. */ copy?: { trader: string; master: string } }
+export interface Position { id: string; at: number; symbol: string; side: 'alza' | 'baja'; amount: number; entry: number; /** Pérdida en % que cierra. 0 = en la entrada; negativo = con ganancia. */ stop?: number; take?: number; /** Apalancamiento. Sin valor = 1. */ lev?: number; /** Stop móvil, en % desde el mejor resultado. */ trail?: number; best?: number; fee?: number; /** Parte del capital que usó: sirve para copiarla en proporción. */ part?: number; /** Operación copiada de otro usuario. */ copy?: { trader: string; master: string } }
 export type Trigger = 'limite' | 'stop';
 export interface PriceAlert { id: string; symbol: string; price: number; above: boolean; at: number; hit?: number }
 /** Orden que espera un precio. El monto y la comisión quedan reservados. Límite: a mejor precio. Stop: si el precio rompe un nivel. */
@@ -67,6 +67,8 @@ export interface Api {
   removeAlert(id: string): Promise<Account>;
   cancelPending(id: string): Promise<Account>;
   closePosition(id: string): Promise<Account>;
+  /** Cambia el SL y el TP de una operación abierta, en precio. Sin valor = quitarlo. */
+  editPosition(id: string, d: { sl?: number; tp?: number }): Promise<Account>;
   copyTrader(id: string, amount: number): Promise<Account>;
   stopCopy(id: string): Promise<Account>;
   /** Usuarios reales que aceptaron ser copiados. Solo existe en el servidor. */
