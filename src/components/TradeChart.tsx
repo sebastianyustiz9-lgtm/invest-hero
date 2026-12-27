@@ -1,5 +1,5 @@
 import { CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type Time, type UTCTimestamp } from 'lightweight-charts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { asset } from '../api/catalog';
 import { FRAMES, tradeCandles, type Frame } from '../api/live';
 import { price, type Candle } from '../api/prices';
@@ -11,7 +11,7 @@ const UP = '#22ab94', DOWN = '#f7525f', COLOR: Record<Line['kind'], string> = { 
 const FRAME = 'invest-hero-velas', savedFrame = (): Frame => { try { const v = localStorage.getItem(FRAME) as Frame; return v in FRAMES ? v : '15m'; } catch { return '15m'; } };
 const spot = (v: number) => ({ precision: v < .001 ? 8 : v < .1 ? 6 : v < 10 ? 4 : 2, minMove: v < .001 ? 1e-8 : v < .1 ? 1e-6 : v < 10 ? 1e-4 : .01 });
 /** Gráfica con el motor libre de TradingView: velas reales más tus entradas, cierres y límites. Los datos y las operaciones no salen de esta página. */
-export default function TradeChart({ s, now, lines, marks }: { s: string; now: number; lines: Line[]; marks: Mark[] }) {
+export default function TradeChart({ s, now, lines, marks, panel }: { panel?: ReactNode; s: string; now: number; lines: Line[]; marks: Mark[] }) {
   const daily = asset(s)!.live === 'frankfurter', [pick, setPick] = useState<Frame>(savedFrame), f: Frame = daily ? '1D' : pick, key = s + f, st = statusOf(s), p = price(s, now), box = useRef<HTMLDivElement>(null);
   const chart = useRef<{ api: IChartApi; main: ISeriesApi<'Candlestick'> | ISeriesApi<'Line'>; vol: ISeriesApi<'Histogram'>; pins: ISeriesMarkersPluginApi<Time>; rows: Map<string, IPriceLine>; shown: string } | null>(null);
   const [d, set] = useState<{ key: string; data: Candle[] } | null>(null), [bad, setBad] = useState(''), data = d?.key === key ? d.data : null;
@@ -19,7 +19,7 @@ export default function TradeChart({ s, now, lines, marks }: { s: string; now: n
   // El motor escribe las horas en UTC: se corren a la hora de cada persona. Las velas diarias se dejan en su fecha.
   const at = (t: number) => (f === '1D' ? t / 1000 : t / 1000 - new Date(t).getTimezoneOffset() * 60) as UTCTimestamp;
   useEffect(() => {
-    const api = createChart(box.current!, { autoSize: true, layout: { background: { color: '#0b0f1a' }, textColor: '#c3cbe0', fontFamily: "'Noto Sans',sans-serif", fontSize: 12, attributionLogo: true }, grid: { vertLines: { color: '#1b2236' }, horzLines: { color: '#1b2236' } }, rightPriceScale: { borderColor: '#2a3350', scaleMargins: { top: .08, bottom: .22 } }, timeScale: { borderColor: '#2a3350', timeVisible: f !== '1D', secondsVisible: false, rightOffset: 6 }, localization: { locale: 'es-CL', priceFormatter: (v: number) => num(v) }, handleScroll: { vertTouchDrag: false } });
+    const api = createChart(box.current!, { autoSize: true, layout: { background: { color: '#0b0f1a' }, textColor: '#c3cbe0', fontFamily: "'Noto Sans',sans-serif", fontSize: 12, attributionLogo: true }, grid: { vertLines: { color: '#1b2236' }, horzLines: { color: '#1b2236' } }, rightPriceScale: { borderColor: '#2a3350', scaleMargins: { top: .2, bottom: .22 } }, timeScale: { borderColor: '#2a3350', timeVisible: f !== '1D', secondsVisible: false, rightOffset: 6 }, localization: { locale: 'es-CL', priceFormatter: (v: number) => num(v) }, handleScroll: { vertTouchDrag: false } });
     const main = daily ? api.addSeries(LineSeries, { color: '#8db4ff', lineWidth: 2 }) : api.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false }), vol = api.addSeries(HistogramSeries, { priceScaleId: 'v', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }); vol.priceScale().applyOptions({ scaleMargins: { top: .84, bottom: 0 } });
     chart.current = { api, main, vol, pins: createSeriesMarkers<Time>(main, []), rows: new Map(), shown: '' }; return () => { chart.current = null; api.remove(); };
   }, [key, daily, f]);
@@ -35,6 +35,6 @@ export default function TradeChart({ s, now, lines, marks }: { s: string; now: n
     // El resultado se escribe solo si el siguiente cierre está lejos; si no, los textos se tapan. Las entradas llevan flecha.
     c.pins.setMarkers(marks.flatMap(m => { const i = barOf(times, m.at), next = m.exit ? outs[++k] : 0, clear = m.exit && (next === undefined || next - i > 14); return i < 0 ? [] : [{ time: at(times[i]), price: m.v, position: m.up ? 'atPriceBottom' as const : 'atPriceTop' as const, shape: m.exit ? 'circle' as const : m.up ? 'arrowUp' as const : 'arrowDown' as const, color: m.good ? UP : DOWN, text: clear ? m.text : '', size: 1.4 }]; })); }, [pins, data, key]);
   return <><div className="chartbar">{!daily && <Tabs label="Tiempo de cada vela" list={(Object.keys(FRAMES) as Frame[]).map(x => [x, x] as const)} value={pick} set={v => { setPick(v); try { localStorage.setItem(FRAME, v); } catch { /* sin almacenamiento */ } }} />}</div>
-    <div className="tchart"><div ref={box} role="img" aria-label={`Gráfica de ${s} con tus operaciones: ${[...lines.map(l => `${l.text} en ${num(l.v)}`)].join(', ') || 'ninguna abierta'}`} />{!data && <Empty>{bad === key ? 'Esta gráfica necesita conexión con el mercado.' : 'Cargando gráfica…'}</Empty>}</div>
+    <div className="tchart"><div ref={box} role="img" aria-label={`Gráfica de ${s} con tus operaciones: ${[...lines.map(l => `${l.text} en ${num(l.v)}`)].join(', ') || 'ninguna abierta'}`} />{!data && <Empty>{bad === key ? 'Esta gráfica necesita conexión con el mercado.' : 'Cargando gráfica…'}</Empty>}{panel && <div className="corner">{panel}</div>}</div>
     <p className="hint">Flecha: dónde entraste. Punto: dónde cerraste. Líneas: tu entrada, tu límite de pérdida y tu objetivo.{daily && ' Este mercado tiene un solo precio por día.'} Gráfica hecha con <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a> Lightweight Charts.</p></>;
 }
