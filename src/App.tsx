@@ -13,6 +13,7 @@ import { Stocks } from './pages/Finance';
 import { Trading } from './pages/Trading';
 import { FullMarket } from './pages/FullMarket';
 import { Connections } from './pages/Connections';
+import { Broker } from './pages/Broker';
 import { Admin } from './pages/Admin';
 import { FinancePanel } from './pages/FinancePanel';
 import { Invest } from './pages/Invest';
@@ -20,7 +21,7 @@ import { Mining } from './pages/Mining';
 import { Token } from './pages/Token';
 import { PRIVATE, PUBLIC } from './routes';
 import { AppState, go, useApp, useRoute } from './state';
-const PAGES: Record<string, () => React.ReactNode> = { inicio: Home, mundo: World, noticias: News, estado: Status, panel: Panel, billetera: Wallet, perfil: Profile, juego: Game, velkarys: Velkarys, marketplace: Market, bolsa: Stocks, trading: Trading, mercado: FullMarket, copy: Copy, conexiones: Connections, finanzas: FinancePanel, inversiones: Invest, mineria: Mining, admin: Admin, 'proyecto-vlk': Token };
+const PAGES: Record<string, () => React.ReactNode> = { inicio: Home, mundo: World, noticias: News, estado: Status, panel: Panel, billetera: Wallet, perfil: Profile, juego: Game, velkarys: Velkarys, marketplace: Market, bolsa: Stocks, trading: Trading, mercado: FullMarket, copy: Copy, broker: Broker, conexiones: Connections, finanzas: FinancePanel, inversiones: Invest, mineria: Mining, admin: Admin, 'proyecto-vlk': Token };
 const AUTH = ['registro', 'ingresar', 'recuperar'];
 export const App = () => <AppState><Shell /></AppState>;
 function Shell() {

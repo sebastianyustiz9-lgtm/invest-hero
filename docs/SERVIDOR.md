@@ -35,6 +35,8 @@ La dirección de práctica está fija en `server/alpaca.ts`: ese código no pued
 
 ## Entre usuarios reales (dinero de práctica)
 - **Copy trading:** solo se copia a quien lo permite. Se copian las operaciones nuevas, en proporción al capital, y se cierran cuando el trader cierra. Se revisa al operar y cada 5 segundos, así que el precio de quien copia puede ser algo distinto.
+- **Parte del trader:** cada trader elige de 0 a 50% (`fee`). Quien copia lo acepta al empezar y no cambia después. Se cobra solo de ganancias nuevas ya cerradas: si la copia pierde, primero se recupera. Sale de quien copia y entra al trader en la misma transacción, por la cuenta `copy:pago-a-traders`, que entre todas las cuentas suma cero.
+- **Mi bróker:** ventana para elegir bróker. Solo funciona la cuenta de práctica; las demás se muestran con los campos cerrados, sin pedir ni enviar claves.
 - **Mercado entre jugadores:** el objeto y los VELKARYS cambian de dueño en la misma operación; comisión del 5%.
 - **Ranking:** los 5 jugadores con más VELKARYS.
 

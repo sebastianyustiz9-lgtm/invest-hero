@@ -5,7 +5,7 @@ import { go, useApp } from '../state';
 import { Icon, type IconName } from './Icon';
 import { Logo, Vlk } from './ui';
 const MAIN: [string, string, IconName][] = [['inicio', 'Inicio', 'inicio'], ['mundo', 'Videojuego', 'juego'], ['bolsa', 'Bolsa', 'bolsa'], ['trading', 'Trading', 'trading'], ['copy', 'Copy Trading', 'copy'], ['marketplace', 'Tienda', 'tienda']];
-const MORE: [string, string, IconName][] = [['mercado', 'Mercado completo', 'mercados'], ['inversiones', 'Inversiones', 'inversion'], ['mineria', 'Minería', 'mineria'], ['finanzas', 'Panel financiero', 'mercados'], ['proyecto-vlk', 'Qué es VELKARYS', 'vlk'], ['billetera', 'Billetera', 'billetera'], ['noticias', 'Noticias', 'noticias'], ['estado', 'Estado del proyecto', 'mercados']];
+const MORE: [string, string, IconName][] = [['broker', 'Mi bróker', 'billetera'], ['mercado', 'Mercado completo', 'mercados'], ['inversiones', 'Inversiones', 'inversion'], ['mineria', 'Minería', 'mineria'], ['finanzas', 'Panel financiero', 'mercados'], ['proyecto-vlk', 'Qué es VELKARYS', 'vlk'], ['billetera', 'Billetera', 'billetera'], ['noticias', 'Noticias', 'noticias'], ['estado', 'Estado del proyecto', 'mercados']];
 export function Header({ route }: { route: string }) {
   const { acc, run } = useApp(), [menu, setMenu] = useState(false), [more, setMore] = useState(false), [solid, setSolid] = useState(false), box = useRef<HTMLDivElement>(null), cur = (id: string) => id === route ? 'page' as const : undefined;
   useEffect(() => { setMenu(false); setMore(false); }, [route]);

@@ -52,14 +52,14 @@ export function createCore({ db, https = false, env = {}, alpacaTest }: CoreOpti
   }
   /** Cambio que involucra a otras cuentas. Se guarda completo o no se guarda. */
   const change = (who: string, others: string[], module: Parameters<typeof allow>[2], f: (me: Account, get: (x: string) => Account | undefined, d: Db) => void) => { const s = db.store(who, others), d = structuredClone(s.load()), get = (x: string) => d.accounts.find(a => a.user.id === x), me = get(who); if (!me) throw new Http(401, 'Tu sesión terminó. Entra de nuevo.'); allow(d, me, module); f(me, get, d); s.save(d); };
-  /** Pone al día a una persona que copia a otras. Los traders solo se leen. */
-  const sync = (x: string) => { const s = db.store(x), d = structuredClone(s.load()), a = d.accounts[0]; if (a && !a.blocked && a.follows.length && mirror(a, db.account, d.closed.includes('copy'))) s.save(d); };
+  /** Pone al día a una persona que copia a otras. Se guarda junto con sus traders, porque pueden cobrar su parte. */
+  const sync = (x: string) => { const s = db.store(x, db.account(x)?.follows.map(f => f.trader)), d = structuredClone(s.load()), get = (y: string) => d.accounts.find(z => z.user.id === y), a = get(x); if (a && !a.blocked && a.follows.length && mirror(a, get, d.closed.includes('copy'))) s.save(d); };
   const syncAll = (ids: string[]) => { for (const x of ids) try { sync(x); } catch (e) { console.error('No se pudo actualizar una copia:', e); } };
   async function social(who: Who, method: string, path: string, b: Body) {
     if (path === '/traders' && method === 'GET') return db.publics().map(({ a, n }) => traderCard(a, n)).sort((x, y) => y.total - x.total);
-    if (path === '/traders/me' && method === 'POST') { const on = bool(b, 'on'), bio = str(b, 'bio'); change(who.id, [], on ? 'copy' : undefined, a => setTrader(a, on, bio)); if (!on) syncAll(db.followers(who.id)); return true; }
-    const f = /^\/traders\/([\w-]+)\/follow$/.exec(path); if (f && method === 'POST') { const amount = num(b, 'amount'), stop = opt(b, 'stop'); change(who.id, [f[1]], 'copy', (a, get) => follow(a, get(f[1]), amount, stop)); return true; }
-    if (f && method === 'DELETE') { for (const s of new Set(db.account(who.id)?.positions.filter(p => p.copy?.trader === f[1]).map(p => p.symbol))) await ensureFresh(s); change(who.id, [], undefined, a => unfollow(a, f[1])); return true; }
+    if (path === '/traders/me' && method === 'POST') { const on = bool(b, 'on'), bio = str(b, 'bio'), fee = opt(b, 'fee'); change(who.id, [], on ? 'copy' : undefined, a => setTrader(a, on, bio, fee)); if (!on) syncAll(db.followers(who.id)); return true; }
+    const f = /^\/traders\/([\w-]+)\/follow$/.exec(path); if (f && method === 'POST') { const amount = num(b, 'amount'), stop = opt(b, 'stop'), fee = opt(b, 'fee'); change(who.id, [f[1]], 'copy', (a, get) => follow(a, get(f[1]), amount, stop, fee)); return true; }
+    if (f && method === 'DELETE') { for (const s of new Set(db.account(who.id)?.positions.filter(p => p.copy?.trader === f[1]).map(p => p.symbol))) await ensureFresh(s); change(who.id, [f[1]], undefined, (a, get) => unfollow(a, f[1], undefined, get(f[1]))); return true; }
     const o = /^\/market\/listings\/([\w-]+)\/purchase$/.exec(path); if (o && method === 'POST') { const seller = db.seller(o[1]); if (!seller || seller === who.id) throw new Http(409, 'Esa oferta ya no está disponible.'); change(who.id, [seller], 'tienda', (a, get) => trade(a, get(seller)!, o[1])); return true; }
     return false;
   }

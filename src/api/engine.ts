@@ -78,23 +78,31 @@ const partOf = (a: Account, amount: number) => Math.min(1, amount / Math.max(1, 
 // --- Copy trading entre usuarios reales. Lo usa el servidor: cada cuenta se guarda por separado. ---
 /** Lo que vale hoy una copia: efectivo reservado más operaciones abiertas. */
 export const followValue = (a: Account, f: Follow) => f.cash + a.positions.filter(p => p.copy?.trader === f.trader).reduce((t, p) => t + p.amount + positionResult(p, price(p.symbol)), 0);
-export function setTrader(a: Account, on: boolean, bio: string) { bio = bio.trim(); need(bio.length <= 160, 'La descripción admite 160 caracteres.'); if (on) a.trader = { bio, since: a.trader?.since ?? Date.now() }; else delete a.trader; log(a, on ? 'Permites que otros copien tus operaciones' : 'Ya no permites que te copien'); }
-export function follow(a: Account, t: Account | undefined, amount: number, stop?: number) {
-  need(t?.trader && !t.blocked, 'Ese usuario no permite copias.'); need(t!.user.id !== a.user.id, 'No puedes copiarte a ti mismo.'); need(!a.follows.some(f => f.trader === t!.user.id), 'Ya copias a este usuario.'); need(a.follows.length < 10, 'Máximo 10 personas a la vez.'); int(amount, 1000, 1e9, 'El mínimo es US$ 10 de práctica.'); need(stop === undefined || (stop >= 5 && stop <= 95), 'El límite de pérdida va de 5 a 95%.');
-  post(a, 'SIM', 'copy', `Copiar a ${t!.user.name} (simulado)`, [pay(ACC.comprometido, amount)], t!.user.id); a.follows.push({ trader: t!.user.id, name: t!.user.name, amount, cash: amount, since: Date.now(), stop, done: t!.positions.map(p => p.id) }); a.copyLog.unshift({ at: Date.now(), text: `Empezaste a copiar a ${t!.user.name}` }); log(a, `Copias a ${t!.user.name} (simulado)`);
+export function setTrader(a: Account, on: boolean, bio: string, fee = a.trader?.fee ?? 0) { int(fee, 0, 50, 'Tu parte va de 0 a 50%, sin decimales.'); bio = bio.trim(); need(bio.length <= 160, 'La descripción admite 160 caracteres.'); if (on) a.trader = { bio, since: a.trader?.since ?? Date.now(), fee }; else delete a.trader; log(a, on ? 'Permites que otros copien tus operaciones' : 'Ya no permites que te copien'); }
+export function follow(a: Account, t: Account | undefined, amount: number, stop?: number, seen = 0) {
+  need(t?.trader && !t.blocked, 'Ese usuario no permite copias.'); need(t!.user.id !== a.user.id, 'No puedes copiarte a ti mismo.'); need(!a.follows.some(f => f.trader === t!.user.id), 'Ya copias a este usuario.'); const fee = t!.trader!.fee || 0; need(seen === fee, `Este trader ahora cobra ${fee}% de tu ganancia. Revisa y acepta de nuevo.`); need(a.follows.length < 10, 'Máximo 10 personas a la vez.'); int(amount, 1000, 1e9, 'El mínimo es US$ 10 de práctica.'); need(stop === undefined || (stop >= 5 && stop <= 95), 'El límite de pérdida va de 5 a 95%.');
+  post(a, 'SIM', 'copy', `Copiar a ${t!.user.name} (simulado)`, [pay(ACC.comprometido, amount)], t!.user.id); a.follows.push({ trader: t!.user.id, name: t!.user.name, amount, cash: amount, since: Date.now(), stop, done: t!.positions.map(p => p.id), ...(fee && { fee }) }); a.copyLog.unshift({ at: Date.now(), text: `Empezaste a copiar a ${t!.user.name}` }); log(a, `Copias a ${t!.user.name} (simulado)`);
+}
+/** Paga al trader su parte. Solo de ganancias nuevas ya cerradas: si la copia pierde, primero debe recuperarse. Sale de quien copia y entra al trader por el mismo monto. */
+function reward(a: Account, f: Follow, t?: Account) {
+  if (!f.fee || !t || t.blocked) return 0; const open = a.positions.filter(p => p.copy?.trader === f.trader), gain = f.cash + open.reduce((s, p) => s + p.amount, 0) + (f.paid || 0) - f.amount + Math.min(0, open.reduce((s, p) => s + positionResult(p, price(p.symbol)), 0)), cut = Math.floor((gain - (f.top || 0)) * f.fee / 100);
+  if (cut < 1 || cut > f.cash) return 0; f.top = gain; f.paid = (f.paid || 0) + cut; f.cash -= cut; t.earned = (t.earned || 0) + cut;
+  post(a, 'SIM', 'copy', `Parte de ${f.name}: ${f.fee}% de tu ganancia (simulado)`, [{ from: ACC.comprometido, to: ACC.traders, amount: cut }], f.trader); post(t, 'SIM', 'copy', 'Ganancia por ser copiado (simulado)', [get(ACC.traders, cut)]);
+  a.copyLog.unshift({ at: Date.now(), text: `Parte de ${f.name} por tu ganancia`, result: -cut }); t.copyLog.unshift({ at: Date.now(), text: 'Ganaste porque te copian', result: cut }); t.copyLog.length = Math.min(t.copyLog.length, 100); return cut;
 }
 /** Cierra lo copiado al precio actual y devuelve el dinero. Exige precios recientes. */
-export function unfollow(a: Account, trader: string, why = 'Dejaste de copiar') {
-  const f = a.follows.find(f => f.trader === trader); need(f, 'No copias a este usuario.'); const open = a.positions.filter(p => p.copy?.trader === trader); need(open.every(p => recent(p.symbol, 2)), 'No hay un precio reciente para cerrar todo. Inténtalo en un momento.'); for (const p of open) close(a, p.id, why);
+export function unfollow(a: Account, trader: string, why = 'Dejaste de copiar', t?: Account) {
+  const f = a.follows.find(f => f.trader === trader); need(f, 'No copias a este usuario.'); const open = a.positions.filter(p => p.copy?.trader === trader); need(open.every(p => recent(p.symbol, 2)), 'No hay un precio reciente para cerrar todo. Inténtalo en un momento.'); for (const p of open) close(a, p.id, why); reward(a, f!, t);
   a.follows = a.follows.filter(x => x !== f); post(a, 'SIM', 'copy', `Fin de copia: ${f!.name} (simulado)`, [{ from: ACC.comprometido, to: ACC.libre, amount: f!.cash }], trader); a.copyLog.unshift({ at: Date.now(), text: `${why}: ${f!.name}`, result: f!.cash - f!.amount }); log(a, `${why}: ${f!.name} (simulado)`);
 }
 /** Pone al día lo copiado: abre lo que el trader abrió después de empezar y cierra lo que ya cerró. Repetirlo no cambia nada. */
 export function mirror(a: Account, get: (id: string) => Account | undefined, off = false) {
   let n = 0; for (const f of [...a.follows]) {
     const t = get(f.trader), mine = () => a.positions.filter(p => p.copy?.trader === f.trader), ready = mine().every(p => recent(p.symbol, 2));
-    if (!t?.trader || t.blocked) { if (ready) { unfollow(a, f.trader, 'El usuario ya no permite copias'); n++; } continue; }
+    if (!t?.trader || t.blocked) { if (ready) { unfollow(a, f.trader, 'El usuario ya no permite copias', t); n++; } continue; }
     for (const p of mine()) if (!t.positions.some(x => x.id === p.copy!.master) && recent(p.symbol, 2)) { close(a, p.id, `La cerró ${f.name}`); n++; }
-    if (f.stop && ready && followValue(a, f) <= f.amount * (1 - f.stop / 100)) { unfollow(a, f.trader, 'Límite de pérdida de la copia'); n++; continue; }
+    if (ready && reward(a, f, t)) n++;
+    if (f.stop && ready && followValue(a, f) <= f.amount * (1 - f.stop / 100)) { unfollow(a, f.trader, 'Límite de pérdida de la copia', t); n++; continue; }
     for (const p of t.positions) {
       if (f.done.includes(p.id) || p.copy || off || !recent(p.symbol, 2)) continue; f.done.push(p.id); n++; const x = asset(p.symbol)!, lev = p.lev || 1; let amount = Math.floor((f.cash + mine().reduce((s, q) => s + q.amount, 0)) * (p.part ?? 0)), fee = feeOf(x, amount * lev); if (amount + fee > f.cash) { amount = Math.floor(f.cash / (1 + lev * RULES[classOf(x)].fee)) - 1; fee = feeOf(x, amount * lev); }
       if (amount < 100 || a.positions.length >= 100) { a.copyLog.unshift({ at: Date.now(), text: `No se copió ${p.symbol} de ${f.name}: monto muy pequeño o sin espacio` }); continue; }
@@ -107,7 +115,7 @@ export function mirror(a: Account, get: (id: string) => Account | undefined, off
 /** Resultados reales de un usuario, solo con sus propias operaciones cerradas. */
 export function traderCard(a: Account, followers: number): TraderCard {
   const own = a.closed.filter(p => !p.copy).reverse(); let sum = 0, top = START_SIM, dd = 0; const curve = [1, ...own.map(p => { sum += p.result - (p.fee || 0); const v = START_SIM + sum; top = Math.max(top, v); dd = Math.min(dd, v / top - 1); return v / START_SIM; })];
-  return { id: a.user.id, name: a.user.name, hero: a.user.hero, bio: a.trader?.bio || '', since: a.trader?.since || a.user.createdAt, trades: own.length, wins: own.filter(p => p.result > 0).length, total: sum / START_SIM, drawdown: dd, open: a.positions.filter(p => !p.copy).length, followers, curve: curve.length > 1 ? curve.slice(-120) : [1, 1] };
+  return { id: a.user.id, name: a.user.name, hero: a.user.hero, bio: a.trader?.bio || '', since: a.trader?.since || a.user.createdAt, trades: own.length, wins: own.filter(p => p.result > 0).length, total: sum / START_SIM, drawdown: dd, fee: a.trader?.fee || 0, open: a.positions.filter(p => !p.copy).length, followers, curve: curve.length > 1 ? curve.slice(-120) : [1, 1] };
 }
 /** Compra entre dos jugadores: el objeto y los VLK cambian de dueño en la misma operación. */
 export function trade(buyer: Account, seller: Account, offer: string) {
